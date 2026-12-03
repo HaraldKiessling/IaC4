@@ -199,6 +199,8 @@ jobs:
             echo; echo "### Memory";    $SSH "$VPS_USER@$VPS_TS_IP" "free -m; echo; swapon --show" || true
             echo; echo "### Top RSS";   $SSH "$VPS_USER@$VPS_TS_IP" "ps -eo pid,comm,rss,oom_score_adj --sort=-rss | head -25" || true
             echo; echo "### Services";  $SSH "$VPS_USER@$VPS_TS_IP" "systemctl is-active docker tailscaled ssh || true" || true
+            echo; echo "### Native OpenClaw?"; $SSH "$VPS_USER@$VPS_TS_IP" "systemctl list-units --type=service --state=running --no-pager | grep -iE 'openclaw|node' || true; echo; sudo ss -lntp | grep -E ':(1878[0-9]|1879[0-9])' || true; echo; ps -eo pid,comm,args | grep -iE 'openclaw' | grep -v grep || true" || true
+            echo; echo "### Telegram-Token-Hashes (nur Hash)"; $SSH "$VPS_USER@$VPS_TS_IP" "for c in openclaw-oc1 openclaw-oc2 openclaw-oc3; do printf '%s ' \"\$c\"; sudo docker inspect \$c --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep '^TELEGRAM_BOT_TOKEN=' | sha256sum | cut -c1-16; done" || true
             echo; echo "### Container"; $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'" || true
             echo; echo "### Stats";     $SSH "$VPS_USER@$VPS_TS_IP" "sudo timeout 25 docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}'" || true
             echo; echo "### Limits";    $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker inspect --format '{{.Name}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} mem={{.HostConfig.Memory}}' \$(sudo docker ps -aq --filter name=openclaw-)" || true
