@@ -9,7 +9,7 @@ deklarativ und mit einem Deploy reversibel.
 | --- | --- | --- | --- |
 | `oc3` | aus | aus | `openclaw_instances[].enabled: false` + Cleanup-Task stoppt den Container |
 | `oc4` | aus | aus (defensiv) | `openclaw_disabled_containers: [oc4]`, Cleanup no-op wenn nicht vorhanden |
-| `ollama` | aus (war nicht installiert) | aus | `ollama_enabled: false`; Rolle laeuft nicht, vorhandener Container wird gestoppt |
+| `ollama` | aus (lief seit 4 Monaten; gestoppt 2026-12-03 07:43) | aus | `ollama_enabled: false`; Rolle laeuft nicht, vorhandener Container wird gestoppt |
 
 ## Warum ueberhaupt
 
@@ -70,7 +70,7 @@ sudo docker ps -a --filter name=^ollama$
 
 Erwartung je Target:
 
-- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden; `ollama` nicht vorhanden.
+- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden; `ollama` `Exited` (0).
 - **PROD:** `openclaw-oc1`/`oc2` laufen; `openclaw-oc3` `Exited`; `ollama` `Exited`;
   `oc4` nicht vorhanden (der defensive Eintrag ist ein No-op).
 
@@ -82,6 +82,9 @@ Erwartung je Target:
   Image-Tag (kein Bare-Recreate, keine fehlenden Mounts).
 - Filter-Guard: Deploy mit `instance=oc3` bei deaktivierter Instanz schlaegt jetzt
   fail-closed fehl (Run 47058442249) statt gruen als No-Op.
+- Ollama auf DEV war entgegen der ersten Annahme installiert (`Up 4 months`); am
+  2026-12-03 07:43 per `07 mode=stabilize also_stop=ollama` gestoppt (Run 47060179580,
+  danach `Exited`).
 
 ## Rueckweg
 

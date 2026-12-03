@@ -46,8 +46,8 @@
 - **Budget:** 7,7 GiB Host = max. 2 OpenClaw-Instanzen; 3 OCs + Ollama brauchen 16 GiB.
 - **Lockout-Schutz:** `OOMScoreAdjust=-900` fuer `sshd`/`tailscaled`; Container-Limits
   halten den Kill im Cgroup.
-- **Monitoring:** T-010 (RAM/Swap/OOM/`lastSeen`) ist offen; `07-prod-rescue` liefert
-  die Evidenz read-only.
+- **Monitoring:** T-010 (RAM/Swap/OOM/`lastSeen`) ist offen; `07-prod-rescue`
+  (PR #207, offen) liefert die Evidenz read-only.
 
 ## Backup (Tech-Debt)
 - Später zu definieren – siehe #11

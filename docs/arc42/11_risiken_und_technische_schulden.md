@@ -14,7 +14,7 @@
 | T-007 | ~~Workflow 01 ignoriert target=prod~~ ✅ Gefixt: target-basierte IP-Wahl wie in 03 | ✅ Erledigt | Nächster PR (ARC42 K8) |
 | T-008 | ~~Workflow 03/04-Redundanz~~ ✅ Gefixt: zu 01-tailscale-terraform.yml gemergt | ✅ Erledigt | Merge zu einem Workflow (ARC42 K8) |
 | T-009 | Container ohne RAM-/Swap-Limit (OpenClaw, Qdrant, code-server, Traefik); Ollama ohne Swap-Limit | 🔴 Hoch | ADR-028: Limits + Heap-Caps (naechster PR) |
-| T-010 | Kein OOM-/RAM-Alerting; Diag-Workflows meldeten bei SSH-Timeout „success“ | 🔴 Hoch | ADR-028 P3; `07-prod-rescue` fail-closed |
+| T-010 | Kein OOM-/RAM-Alerting; Diag-Workflows meldeten bei SSH-Timeout „success“ | 🔴 Hoch | ADR-028 P3; `07-prod-rescue` (PR #207, offen) fail-closed |
 
 ## Risiken
 | Risiko | Wahrsch. | Impact | Mitigation |

@@ -22,15 +22,22 @@
 
 ## 2. Container-Inventar (Ist)
 
-### DEV (nach Testphase)
+### DEV (nach Testphase, 2026-12-03 07:43)
 
 | Container | Status | RAM |
 | --- | --- | --- |
-| `openclaw-oc1` | Up, healthy | 1,47 GiB |
-| `openclaw-oc2` | Up, healthy | 2,33 GiB |
-| `openclaw-oc3` | entfernt (Testphase) | – |
+| `openclaw-oc1` | Up, healthy | 1,45 GiB |
+| `openclaw-oc2` | Up, healthy | 2,8 GiB |
+| `openclaw-oc3` | Exited (0) | – |
 | `openclaw-oc4` | entfernt (Pilot-Rest) | – |
-| `ollama`, `qdrant`, `code-server`, `traefik` | auf DEV nicht vorhanden | – |
+| `ollama` | Exited (0), gestoppt 07:43 (vorher Up 4 Monate) | – |
+| `qdrant` | Up | – |
+| `code-server` | Up | – |
+| `traefik` | Up | – |
+| `homeassistant`, `evcc`, `mosquitto` | Up, nicht IaC4-verwaltet | – |
+
+DEV ist nicht nur der OC-Stack: Home Assistant, evcc und mosquitto laufen mit und
+verschieben die RAM-Bilanz. Die Budget-Szenarien in ADR-028 beziehen sich auf PROD.
 
 ### PROD (Soll nach Reboot)
 
@@ -48,7 +55,7 @@
 | Container | Workload | Beobachtet | Risiko | Vorschlag |
 | --- | --- | --- | --- | --- |
 | `openclaw-oc1` | Node, 1 Agent | 0,9–1,5 GiB | waechst mit Session-Historie; kein Limit | `mem_limit 1536m`, Heap 1024 MiB |
-| `openclaw-oc2` | Node, 4 Agents + Subagents | 2,3–2,8 GiB | hoechster Einzelverbraucher; kein Limit | `mem_limit 2048m`, Heap 1024 MiB |
+| `openclaw-oc2` | Node, 4 Agents + Subagents | 2,3–2,8 GiB | hoechster Einzelverbraucher; kein Limit | `mem_limit 3072m`, `memswap 3584m`, Heap 1024 MiB |
 | `openclaw-oc3` | Node, 4 Agents | 1,2–1,7 GiB | dritte Instanz ohne Limit | nur mit 16-GiB-Host; sonst aus |
 | `ollama` | Go, nomic-embed | 0,3–1 GiB (Schaetzung) | 24h-Keep-Alive + Pre-Warm; 4-GiB-Limit ohne Swap-Limit = bis 8 GiB RAM+Swap | `mem_limit 2048m`, `memswap 2560m`, Keep-Alive 5m, parallel 1 |
 | `qdrant` | Rust, HNSW | 0,2–0,5 GiB | Index/Payload im RAM, kein Limit | `mem_limit 512m` |
@@ -73,7 +80,8 @@
 
 ### P1 – Testphase (umgesetzt, DEV)
 
-- oc3/oc4/Ollama aus. Ergebnis DEV: ~1,9 GiB RAM und ~1,1 GiB Swap frei (gegenueber 00:30).
+- oc3/oc4/Ollama aus. Ergebnis DEV: ~1,9 GiB zusaetzlich frei und ~1,1 GiB Swap
+  freigegeben (gegenueber 00:30). Ollama wurde am 07:43 separat gestoppt (Run 47060179580).
 - PROD: nach Reboot `playbook=services` (Ollama) und `playbook=openclaw` (oc3).
   `07-prod-rescue` ist nach Merge von #207 eine Alternative.
 
@@ -116,7 +124,7 @@ sudo journalctl -k --since '-2 hours' | grep -iE 'out of memory|killed process'
 
 ## 7. Offene Punkte
 
-- Limit-Werte von Harald bestaetigen (oc2 2048 MiB vs. 2,8 GiB beobachtet).
+- Limit-Werte von Harald bestaetigen (oc2 3072 MiB vs. 2,8 GiB beobachtet).
 - Entscheidung 2 OCs / 7,7 GiB oder Host-Upgrade.
 - `NODE_OPTIONS`-Vererbung an OpenClaw-Worker auf DEV testen.
 - BDD O1-O3 (Ollama) waehrend der Testphase skippen.
