@@ -48,6 +48,31 @@
     - oc.enabled | default(false)
     - openclaw_instance_filter == 'all' or oc.name == openclaw_instance_filter
 
+# Testphase 2026-12 (Harald): "enabled: false" ist deklarativ und beendet einen laufenden
+# Container NICHT. Deshalb deaktivierte Instanzen und explizite Alt-Container hier stoppen.
+# Docker merkt sich den manuellen Stop bei "restart: unless-stopped" auch ueber Daemon-Restarts.
+- name: "Deaktivierte OpenClaw-Namen ermitteln (enabled=false + Extra-Liste)"
+  ansible.builtin.set_fact:
+    openclaw_disabled_names: >-
+      {{ ((openclaw_instances | selectattr('enabled', 'defined') | rejectattr('enabled') | map(attribute='name') | list)
+          + (openclaw_instances | rejectattr('enabled', 'defined') | map(attribute='name') | list)
+          + (openclaw_disabled_containers | default([]))) | unique }}
+
+- name: "Deaktivierte Container-Existenz pruefen"
+  community.docker.docker_container_info:
+    name: "openclaw-{{ item }}"
+  loop: "{{ openclaw_disabled_names }}"
+  register: _oc_disabled_info
+  failed_when: false
+
+- name: "Deaktivierte OpenClaw-Container stoppen (Testphase)"
+  community.docker.docker_container:
+    name: "openclaw-{{ item.item }}"
+    state: stopped
+  loop: "{{ _oc_disabled_info.results | default([]) | selectattr('exists', 'defined') | selectattr('exists') | list }}"
+  loop_control:
+    label: "openclaw-{{ item.item }}"
+
 # Härtung 2026-10-05 (fail-closed, aber kein Skip): Erwartete (enabled+gefilterte) Instanzen
 # ableiten und den gesammelten openclaw_instance_results aus instance.yml dagegen pruefen.
 - name: Erwartete Instanzen (enabled, ggf. Filter) ermitteln

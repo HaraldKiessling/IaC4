@@ -9,6 +9,9 @@ docker_network: "traefik-network"   # ADR-018: LE/Public-Bestand ersetzt durch T
 traefik_version: "v3.7.9"           # Docker-Hub-Tag (Stand 2026-07-31) – maßgebliche Instanz ist Docker Hub, nicht GitHub Releases (ADR-017)
 
 # Ollama (ADR-021/022/023) – erster Service
+# Testphase 2026-12: pro Target abschaltbar (vps-dev/vps-prod setzen false).
+# Bei false laeuft die Rolle nicht und ein vorhandener Container wird gestoppt.
+ollama_enabled: true
 ollama_version: "0.32.5"            # Stand 2026-07-31 (GitHub Releases), Pinning ADR-017
 ollama_model: "nomic-embed-text"    # ADR-023: nur ZooCode-Indexing; Qdrant bleibt 3072d (ADR-011)
 ollama_model_dimensions: 768         # ADR-023: Dimensionen gekoppelt an Modell (Re-Index bei Wechsel)

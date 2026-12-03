@@ -1,9 +1,28 @@
 ---
 # Phase 2d – Services (Ollama = erster Service, ADR-021..023; dann Qdrant, Code-Server)
+# Testphase 2026-12 (Harald): Ollama pro Target abschaltbar (ollama_enabled, SSoT in
+# group_vars). Bei false laeuft die Rolle nicht; ein vorhandener Container wird gestoppt.
+# Docker merkt sich den manuellen Stop bei "restart: unless-stopped" ueber Daemon-Restarts.
+# Details: docs/workflows/testphase-services-aus.md
 - name: Phase 2d – Services
   hosts: vps
   become: true
+  pre_tasks:
+    - name: "Ollama-Container-Existenz pruefen (Deaktivierung)"
+      community.docker.docker_container_info:
+        name: ollama
+      register: _ollama_info
+      failed_when: false
+
+    - name: "Ollama deaktiviert – Container stoppen"
+      community.docker.docker_container:
+        name: ollama
+        state: stopped
+      when:
+        - not (ollama_enabled | default(true))
+        - _ollama_info.exists | default(false)
   roles:
-    - ollama
+    - role: ollama
+      when: ollama_enabled | default(true)
     - qdrant
     - code-server

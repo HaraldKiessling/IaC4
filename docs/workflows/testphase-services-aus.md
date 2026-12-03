@@ -1,0 +1,77 @@
+# Testphase 2026-12: oc3, oc4 und Ollama aus
+
+Ziel: RAM auf den VPS freigeben, bis die OOM-Lage stabil ist. Die Aenderung ist
+deklarativ und mit einem Deploy reversibel.
+
+## Umfang
+
+| Komponente | dev | prod | Mechanik |
+| --- | --- | --- | --- |
+| `oc3` | aus | aus | `openclaw_instances[].enabled: false` + Cleanup-Task stoppt den Container |
+| `oc4` | aus | aus (defensiv) | `openclaw_disabled_containers: [oc4]`, Cleanup no-op wenn nicht vorhanden |
+| `ollama` | aus (war nicht installiert) | aus | `ollama_enabled: false`; Rolle laeuft nicht, vorhandener Container wird gestoppt |
+
+## Warum ueberhaupt
+
+- Auf prod liefen drei OpenClaw-Instanzen ohne RAM-Limit; dazu Ollama mit
+  `KEEP_ALIVE=24h` und vorgewärmtem `nomic-embed-text`.
+- Die OC-Instanzen nutzen Ollama nicht: `openclaw_provider_models.ollama` hat
+  keine Modelle, alle Agents laufen auf DeepSeek/Gemini, Memory ist QMD-lokal.
+- oc3 ist die Benchmark-/Referenz-Instanz, kein Produktionspfad. oc4 war ein
+  Pilot-Rest (Container seit Wochen gestoppt).
+
+## Mechanik
+
+- `enabled: false` allein beendet keinen laufenden Container. Deshalb gibt es in
+  `ansible/roles/openclaw-gateway/tasks/main.yml` einen Cleanup-Task, der
+  deaktivierte Instanzen und `openclaw_disabled_containers` stoppt.
+- Bei `restart: unless-stopped` merkt sich Docker den manuellen Stop auch ueber
+  einen Daemon-Neustart. Ein Reboot startet die Container daher nicht erneut.
+- Ollama: `ollama_enabled: false` in `group_vars/vps-<target>.yml`. Die Rolle
+  wird uebersprungen; `04-services.yml` stoppt einen vorhandenen Container.
+- Ein spaeterer `services`-Deploy startet Ollama nicht wieder, solange
+  `ollama_enabled: false` gesetzt ist.
+
+## Ausrollen
+
+DEV (autonom):
+
+```bash
+gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
+  -f target=dev -f playbook=openclaw -f instance=oc1
+```
+
+`instance=oc1` verhindert einen Neustart von oc2 (laufende Agent-Session); der
+Cleanup-Task laeuft unabhaengig vom Instanz-Filter und stoppt oc3/oc4.
+
+PROD (nur Owner, nach Reboot und Tailscale-Rueckkehr):
+
+```bash
+gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
+  -f target=prod -f playbook=openclaw -f instance=all
+```
+
+## Verifizieren
+
+```bash
+# Container-Zustand inkl. gestoppter Instanzen
+sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+# Ollama
+sudo docker ps -a --filter name=^ollama$
+```
+
+Erwartung: `openclaw-oc3` und `openclaw-oc4` sind `Exited`, `openclaw-oc1`/`oc2`
+laufen, `ollama` ist `Exited` (auf dev gar nicht vorhanden).
+
+## Rueckweg
+
+1. `ansible/group_vars/vps-<target>.yml`: `ollama_enabled: true`,
+   `openclaw_disabled_containers: []`, bei oc3 `enabled: true`.
+2. Deploy `playbook=openclaw` (oc3) bzw. `playbook=services` (Ollama).
+3. Pruefen: Container laufen, `docker inspect` zeigt `RestartPolicy: unless-stopped`.
+
+## Bekannte Nebenwirkung
+
+- `scripts/bdd/docker-traefik.bdd.ps1` testet O1-O3 (Ollama-API, Modell,
+  Embedding). Mit `ollama_enabled: false` sind diese drei Szenarien erwartbar rot.
+  Fuer die Testphase ist das akzeptiert; ein Skip-Flag ist ein Follow-up.

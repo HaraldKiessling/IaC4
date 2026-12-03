@@ -6,6 +6,7 @@ openclaw_duckduckgo_plugin_version: "2026.11.4"   # Fallback (SSoT: group_vars/a
 openclaw_duckduckgo_region: "de-de"              # Key-freie Web-Suche: DDG-Region (z. B. de-de, us-en)
 openclaw_duckduckgo_safesearch: "moderate"       # strict | moderate | off
 openclaw_instances: []
+openclaw_disabled_containers: []   # Alt-Container, die trotz fehlendem Eintrag gestoppt werden (Testphase 2026-12)
 openclaw_instance_filter: "all"   # all | oc1 | oc2 | oc3 (Harald 2026-08-01: getrennt deploybar)
 openclaw_data_root: /srv/openclaw
 openclaw_browser_ssrf_hostnames: []   # Fallback (SSoT: group_vars/<target>.yml)
