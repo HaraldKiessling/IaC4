@@ -14,13 +14,25 @@
       register: _ollama_info
       failed_when: false
 
-    - name: "Ollama deaktiviert – Container stoppen"
-      community.docker.docker_container:
-        name: ollama
-        state: stopped
+    - name: "Ollama deaktiviert – laufenden Container stoppen"
+      # Bewusst `docker stop` statt community.docker.docker_container (Modul erzeugt bei
+      # state=stopped ohne image einen Bare-Container und verliert die Mounts).
+      ansible.builtin.command:
+        argv: ["docker", "stop", "ollama"]
       when:
         - not (ollama_enabled | default(true))
         - _ollama_info.exists | default(false)
+        - _ollama_info.container.State.Running | default(false)
+      changed_when: true
+
+    - name: "Ollama deaktiviert – nie gestarteten Platzhalter entfernen"
+      community.docker.docker_container:
+        name: ollama
+        state: absent
+      when:
+        - not (ollama_enabled | default(true))
+        - _ollama_info.exists | default(false)
+        - _ollama_info.container.State.Status | default('') == 'created'
   roles:
     - role: ollama
       when: ollama_enabled | default(true)

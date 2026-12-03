@@ -70,6 +70,19 @@ laufen, `ollama` ist `Exited` (auf dev gar nicht vorhanden).
 2. Deploy `playbook=openclaw` (oc3) bzw. `playbook=services` (Ollama).
 3. Pruefen: Container laufen, `docker inspect` zeigt `RestartPolicy: unless-stopped`.
 
+## Modul-Fallstrick (2026-12-03)
+
+Der erste DEV-Lauf nutzte `community.docker.docker_container` mit `state: stopped`
+und ohne `image`. Das Modul hat den Container dabei **neu erzeugt**: Status
+`Created`, Image-ID statt Tag, keine Mounts. Die Daten lagen nicht im Container
+(bind-Mounts `config/` und `workspace/`), aber die Container-Definition war weg.
+
+Deshalb jetzt:
+
+- laufende deaktivierte Container werden mit `docker stop` beendet (kein Modul);
+- nie gestartete Platzhalter (`State.Status == created`) werden entfernt;
+- beim Reaktivieren erzeugt Compose den Container frisch aus der Config.
+
 ## Bekannte Nebenwirkung
 
 - `scripts/bdd/docker-traefik.bdd.ps1` testet O1-O3 (Ollama-API, Modell,

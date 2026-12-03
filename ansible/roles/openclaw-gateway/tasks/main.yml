@@ -65,11 +65,30 @@
   register: _oc_disabled_info
   failed_when: false
 
-- name: "Deaktivierte OpenClaw-Container stoppen (Testphase)"
+- name: "Deaktivierte laufende OpenClaw-Container stoppen (Testphase)"
+  # Bewusst `docker stop` statt community.docker.docker_container: das Modul hat mit
+  # state=stopped und ohne image den Container neu erzeugt (Bare-Container ohne Mounts).
+  ansible.builtin.command:
+    argv: ["docker", "stop", "openclaw-{{ item.item }}"]
+  loop: >-
+    {{ _oc_disabled_info.results | default([])
+       | selectattr('exists', 'defined') | selectattr('exists')
+       | selectattr('container.State.Running', 'defined') | selectattr('container.State.Running')
+       | list }}
+  loop_control:
+    label: "openclaw-{{ item.item }}"
+  changed_when: true
+
+- name: "Deaktivierte, nie gestartete Platzhalter entfernen (Testphase)"
   community.docker.docker_container:
     name: "openclaw-{{ item.item }}"
-    state: stopped
-  loop: "{{ _oc_disabled_info.results | default([]) | selectattr('exists', 'defined') | selectattr('exists') | list }}"
+    state: absent
+  loop: >-
+    {{ _oc_disabled_info.results | default([])
+       | selectattr('exists', 'defined') | selectattr('exists')
+       | selectattr('container.State.Status', 'defined')
+       | selectattr('container.State.Status', 'equalto', 'created')
+       | list }}
   loop_control:
     label: "openclaw-{{ item.item }}"
 
