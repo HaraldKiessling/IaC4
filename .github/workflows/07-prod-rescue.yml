@@ -1,0 +1,325 @@
+# =============================================================================
+# 07 – Prod Rescue (OOM/Unreachable): read-only Diagnose, Stabilisierung,
+#       Runtime-Memory-Limits, kontrolliertes Wiederanfahren.
+#
+# Hintergrund (2026-12-03): vps-prod lief wiederholt in den Host-OOM; der
+# Kernel killte OpenClaw-Node-Worker (comm "MainThread"). Seit 2026-12-01
+# 20:42 UTC ist der Knoten im Tailnet offline, SSH laeuft nur ueber Tailscale
+# (UFW erlaubt 22 ausschliesslich aus 100.64.0.0/10, Public-IP ist zu).
+#
+# Dieses Workflow ist bewusst:
+#   - standardmaessig READ-ONLY (mode=diagnose)
+#   - fail-closed: nicht erreichbarer Host => roter Lauf (kein stilles "success")
+#   - owner-gated: schreibende Modi nur durch HaraldKiessling + Bestaetigungswort
+#   - ohne TS_TOKEN in GITHUB_ENV (Issue #194: Token darf nicht im Log landen)
+#
+# Kein Ersatz fuer einen Provider-Konsolen-Reboot: ist tailscaled auf dem Host
+# tot, kann KEIN Runner ihn erreichen. Dann: Konsole -> Reboot -> mode=diagnose.
+# =============================================================================
+name: "07 – Prod Rescue (diagnose | stabilize | limits | restore)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Ziel-VPS'
+        required: true
+        default: 'prod'
+        type: choice
+        options:
+          - prod
+          - dev
+      mode:
+        description: 'diagnose = nur lesen; stabilize = OCs stoppen; limits = Runtime-RAM-Limits; restore = OCs einzeln starten'
+        required: true
+        default: 'diagnose'
+        type: choice
+        options:
+          - diagnose
+          - stabilize
+          - limits
+          - restore
+      keep:
+        description: 'Bei stabilize laufend lassen (CSV, z. B. oc1)'
+        required: false
+        default: 'oc1'
+        type: string
+      also_stop:
+        description: 'Zusaetzlich stoppen bei stabilize: none | ollama | code-server'
+        required: false
+        default: 'none'
+        type: choice
+        options:
+          - 'none'
+          - 'ollama'
+          - 'code-server'
+      memory_mb:
+        description: 'Bei limits: RAM-Limit je OpenClaw-Container in MiB (512–8192)'
+        required: false
+        default: '1536'
+        type: string
+      confirm:
+        description: 'Schreibende Modi: RESCUE-PROD bzw. RESCUE-DEV eintragen'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-rescue-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  rescue:
+    name: "rescue ${{ inputs.target }}/${{ inputs.mode }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TARGET: ${{ inputs.target }}
+      MODE: ${{ inputs.mode }}
+      KEEP: ${{ inputs.keep }}
+      ALSO_STOP: ${{ inputs.also_stop }}
+      MEM_MB: ${{ inputs.memory_mb }}
+      CONFIRM: ${{ inputs.confirm }}
+      ACTOR: ${{ github.actor }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      SSH_KEY: ${{ secrets.SSH_KEY }}
+      EVIDENCE: ${{ runner.temp }}/rescue-evidence.log
+
+    steps:
+      - name: "Eingaben pruefen (fail-closed)"
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$MODE" in diagnose|stabilize|limits|restore) ;; *) echo "::error::ungueltiger mode '$MODE'"; exit 2 ;; esac
+          case "$TARGET" in dev|prod) ;; *) echo "::error::ungueltiges target '$TARGET'"; exit 2 ;; esac
+          if [ "$ALSO_STOP" = "none" ]; then ALSO_STOP=""; echo "ALSO_STOP=" >> "$GITHUB_ENV"; fi
+          if [ -n "$ALSO_STOP" ]; then
+            case "$ALSO_STOP" in ollama|code-server) ;; *) echo "::error::also_stop '$ALSO_STOP' nicht erlaubt"; exit 2 ;; esac
+          fi
+          if ! [[ "$MEM_MB" =~ ^[0-9]+$ ]] || [ "$MEM_MB" -lt 512 ] || [ "$MEM_MB" -gt 8192 ]; then
+            echo "::error::memory_mb muss 512..8192 sein (ist '$MEM_MB')"; exit 2
+          fi
+          if ! [[ "$KEEP" =~ ^(oc[0-9]+(,oc[0-9]+)*)?$ ]]; then
+            echo "::error::keep muss ocN[,ocN...] sein (ist '$KEEP')"; exit 2
+          fi
+          if [ "$MODE" != "diagnose" ]; then
+            want="RESCUE-$(echo "$TARGET" | tr '[:lower:]' '[:upper:]')"
+            if [ "$CONFIRM" != "$want" ]; then
+              echo "::error::Schreibender Modus '$MODE' braucht confirm='$want' (erhalten: '$CONFIRM')"; exit 2
+            fi
+            if [ "$ACTOR" != "HaraldKiessling" ]; then
+              echo "::error::Schreibende Rescue-Modi sind Owner-only (actor='$ACTOR')"; exit 2
+            fi
+          fi
+          echo "Plan: target=$TARGET mode=$MODE keep='$KEEP' also_stop='${ALSO_STOP:-none}' memory_mb=$MEM_MB actor=$ACTOR"
+
+      - name: "Connect Runner to Tailnet"
+        uses: tailscale/github-action@v4.1.3
+        with:
+          oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+          tags: tag:ci,tag:ia4
+
+      - name: "VPS-IP und lastSeen ermitteln (Token bleibt in diesem Step)"
+        shell: bash
+        env:
+          TS_CLIENT_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
+          TS_CLIENT_SECRET: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+          TS_TAILNET: ${{ secrets.TAILSCALE_TAILNET }}
+        run: |
+          set -euo pipefail
+          # Issue #194: Token NICHT nach GITHUB_ENV schreiben (wird sonst ungefiltert geloggt).
+          TS_TOKEN=$(curl -sS --max-time 30 \
+            --data-urlencode "client_id=$TS_CLIENT_ID" \
+            --data-urlencode "client_secret=$TS_CLIENT_SECRET" \
+            "https://api.tailscale.com/api/v2/oauth/token" | jq -r '.access_token // empty')
+          if [ -z "$TS_TOKEN" ]; then echo "::error::Tailscale-OAuth lieferte kein Token"; exit 1; fi
+          BODY=$(curl -sS --max-time 30 \
+            -H "Authorization: Bearer $TS_TOKEN" \
+            "https://api.tailscale.com/api/v2/tailnet/${TS_TAILNET}/devices?fields=hostname,addresses,lastSeen")
+          NODE="vps-${TARGET}"
+          ROW=$(printf '%s' "$BODY" | jq -r --arg n "$NODE" '
+            [.devices[]? | select(.hostname == $n or .hostname == ($n + "-1"))]
+            | sort_by(.lastSeen // "") | reverse | .[0] // empty
+            | "\(.addresses[0] // "")\t\(.lastSeen // "")"')
+          TS_IP=${ROW%%$'\t'*}
+          LAST_SEEN=${ROW#*$'\t'}
+          if [ -z "$TS_IP" ] || [ "$TS_IP" = "$ROW" ]; then echo "::error::keine Tailscale-IP fuer $NODE"; exit 1; fi
+          AGE_MIN="n/a"
+          if [ -n "$LAST_SEEN" ]; then
+            SEEN_EPOCH=$(date -u -d "$LAST_SEEN" +%s 2>/dev/null || echo 0)
+            if [ "$SEEN_EPOCH" -gt 0 ]; then AGE_MIN=$(( ( $(date -u +%s) - SEEN_EPOCH ) / 60 )); fi
+          fi
+          echo "VPS_TS_IP=$TS_IP" >> "$GITHUB_ENV"
+          echo "VPS_LAST_SEEN=$LAST_SEEN" >> "$GITHUB_ENV"
+          echo "VPS_SEEN_AGE_MIN=$AGE_MIN" >> "$GITHUB_ENV"
+          echo "✅ $NODE → $TS_IP (lastSeen=$LAST_SEEN, ~${AGE_MIN} min)"
+
+      - name: "SSH-Key vorbereiten"
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          ssh-keyscan -H "$VPS_TS_IP" >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+
+      - name: "Erreichbarkeit pruefen (3 Versuche, sonst rot)"
+        shell: bash
+        run: |
+          set -uo pipefail
+          SSH="ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          ok=0
+          for i in 1 2 3; do
+            echo "Versuch $i/3: $VPS_USER@$VPS_TS_IP"
+            if $SSH "$VPS_USER@$VPS_TS_IP" 'echo SSH_OK'; then ok=1; break; fi
+            sleep 10
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::vps-$TARGET ist nicht erreichbar. Tailscale lastSeen=$VPS_LAST_SEEN (~${VPS_SEEN_AGE_MIN} min alt)."
+            echo "::error::Naechster Schritt: Provider-Konsole → Reboot. Ist der Host wieder im Tailnet, diesen Workflow mit mode=diagnose erneut starten."
+            echo "Hinweis: Ohne laufendes tailscaled auf dem Host kann KEIN Runner per SSH zugreifen (UFW erlaubt 22 nur aus 100.64.0.0/10)." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "SSH_OK=1" >> "$GITHUB_ENV"
+
+      - name: "Evidenz sammeln (immer, vor jeder Aenderung)"
+        shell: bash
+        run: |
+          set -uo pipefail
+          SSH="ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          START_EPOCH=$(date -u +%s)
+          echo "START_EPOCH=$START_EPOCH" >> "$GITHUB_ENV"
+          {
+            echo "===== RESCUE EVIDENCE $TARGET $(date -u +%FT%TZ) mode=$MODE ====="
+            echo; echo "### Host";      $SSH "$VPS_USER@$VPS_TS_IP" "hostname; uptime; nproc; uname -r" || true
+            echo; echo "### Memory";    $SSH "$VPS_USER@$VPS_TS_IP" "free -m; echo; swapon --show" || true
+            echo; echo "### Top RSS";   $SSH "$VPS_USER@$VPS_TS_IP" "ps -eo pid,comm,rss,oom_score_adj --sort=-rss | head -25" || true
+            echo; echo "### Services";  $SSH "$VPS_USER@$VPS_TS_IP" "systemctl is-active docker tailscaled ssh || true" || true
+            echo; echo "### Container"; $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'" || true
+            echo; echo "### Stats";     $SSH "$VPS_USER@$VPS_TS_IP" "sudo timeout 25 docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}'" || true
+            echo; echo "### Limits";    $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker inspect --format '{{.Name}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} mem={{.HostConfig.Memory}}' \$(sudo docker ps -aq --filter name=openclaw-)" || true
+            echo; echo "### Kernel OOM (3h)"; $SSH "$VPS_USER@$VPS_TS_IP" "sudo journalctl -k --since '-3 hours' --no-pager 2>/dev/null | grep -iE 'out of memory|killed process' | tail -40" || true
+            echo; echo "### Docker OOM events (3h)"; $SSH "$VPS_USER@$VPS_TS_IP" "sudo journalctl -u docker --since '-3 hours' --no-pager 2>/dev/null | grep -iE 'oom|killed' | tail -20" || true
+          } | tee -a "$EVIDENCE"
+
+      - name: "Modus: stabilize (OC-Instanzen stoppen, Speicher freigeben)"
+        if: inputs.mode == 'stabilize'
+        shell: bash
+        run: |
+          set -uo pipefail
+          SSH="ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          KEEP_LIST=$(echo "$KEEP" | tr ',' ' ')
+          echo "Behalte: ${KEEP_LIST:-<keine>}"
+          for c in $($SSH "$VPS_USER@$VPS_TS_IP" "sudo docker ps --format '{{.Names}}' | grep '^openclaw-' || true"); do
+            name=${c#openclaw-}
+            case " $KEEP_LIST " in
+              *" $name "*) echo "KEEP  $c" ;;
+              *) echo "STOP  $c"; $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker stop '$c'" || { echo "::error::stop $c fehlgeschlagen"; exit 1; } ;;
+            esac
+          done
+          if [ -n "$ALSO_STOP" ]; then
+            echo "STOP  $ALSO_STOP (explizit angefordert)"
+            $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker stop '$ALSO_STOP'" || { echo "::error::stop $ALSO_STOP fehlgeschlagen"; exit 1; }
+          fi
+          $SSH "$VPS_USER@$VPS_TS_IP" "sync; free -m; echo; sudo docker ps --format 'table {{.Names}}\t{{.Status}}'" | tee -a "$EVIDENCE"
+
+      - name: "Modus: limits (Runtime-RAM-Limit je OpenClaw-Container)"
+        if: inputs.mode == 'limits'
+        shell: bash
+        run: |
+          set -uo pipefail
+          SSH="ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          LIMIT="$MEM_MB"
+          # 512 MiB Puffer: erst pruefen, dann setzen, damit kein Container durch das
+          # neue Limit sofort im eigenen cgroup gekillt wird.
+          for c in $($SSH "$VPS_USER@$VPS_TS_IP" "sudo docker ps --format '{{.Names}}' | grep '^openclaw-' || true"); do
+            usage=$($SSH "$VPS_USER@$VPS_TS_IP" "sudo timeout 20 docker stats --no-stream --format '{{.MemUsage}}' '$c'" | awk '{print $1}')
+            if [ -z "$usage" ]; then
+              echo "::warning::$c: keine Memory-Messung (docker stats Timeout) – Limit NICHT gesetzt."
+              continue
+            fi
+            used_mib=$(awk -v v="$usage" 'BEGIN{
+              u=v; gsub(/[0-9.]/,"",u); n=v; gsub(/[^0-9.]/,"",n);
+              if (u=="GiB") printf "%d", n*1024; else if (u=="MiB") printf "%d", n;
+              else if (u=="KiB") printf "%d", n/1024; else printf "%d", 0 }')
+            if [ "${used_mib:-0}" -gt $(( LIMIT * 70 / 100 )) ]; then
+              echo "::warning::$c nutzt ${used_mib} MiB > 70% von ${LIMIT} MiB – Limit NICHT gesetzt (waere sofortiger OOM). Erst stabilize."
+              continue
+            fi
+            echo "SET   $c → ${LIMIT}m (memory-swap $(( LIMIT * 2 ))m), aktuell ${used_mib} MiB"
+            $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker update --memory ${LIMIT}m --memory-swap $(( LIMIT * 2 ))m '$c'" || { echo "::error::docker update $c fehlgeschlagen"; exit 1; }
+            $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker inspect -f '{{.Name}} mem={{.HostConfig.Memory}} swap={{.HostConfig.MemorySwap}}' '$c'" | tee -a "$EVIDENCE"
+          done
+          echo "Hinweis: docker update ist nur zur Laufzeit gueltig. Dauerhaft erst mit mem_limit im Compose-Template + Deploy." | tee -a "$EVIDENCE"
+
+      - name: "Modus: restore (Instanzen einzeln starten, Speicher-Gate)"
+        if: inputs.mode == 'restore'
+        shell: bash
+        run: |
+          set -uo pipefail
+          SSH="ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          for name in oc1 oc2 oc3; do
+            c="openclaw-$name"
+            state=$($SSH "$VPS_USER@$VPS_TS_IP" "sudo docker inspect -f '{{.State.Status}}' '$c' 2>/dev/null" || echo missing)
+            if [ "$state" = "running" ]; then echo "SKIP  $c (laeuft)"; continue; fi
+            avail=$($SSH "$VPS_USER@$VPS_TS_IP" "free -m | awk '/^Mem:/{print \$7}'")
+            if [ "${avail:-0}" -lt 1200 ]; then
+              echo "::error::nur ${avail} MiB verfuegbar – starte $c NICHT. Erst Speicher freigeben (stabilize/also_stop=ollama)."
+              exit 1
+            fi
+            echo "START $c (MemAvailable ${avail} MiB)"
+            $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker start '$c'" || { echo "::error::start $c fehlgeschlagen"; exit 1; }
+            sleep 20
+            $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker inspect -f '{{.Name}} status={{.State.Status}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}' '$c'" | tee -a "$EVIDENCE"
+            if ! $SSH "$VPS_USER@$VPS_TS_IP" "sudo docker inspect -f '{{.State.Status}}' '$c'" | grep -q running; then
+              echo "::error::$c ist nach dem Start nicht running – abbrechen."; exit 1
+            fi
+            $SSH "$VPS_USER@$VPS_TS_IP" "free -m" | tee -a "$EVIDENCE"
+          done
+
+      - name: "Verifikation (OOM waehrend des Laufs?)"
+        if: env.SSH_OK == '1'
+        shell: bash
+        run: |
+          set -uo pipefail
+          SSH="ssh -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR"
+          {
+            echo; echo "### Nachher"; $SSH "$VPS_USER@$VPS_TS_IP" "free -m; echo; sudo docker ps --format 'table {{.Names}}\t{{.Status}}'"
+            echo; echo "### OOM seit Start"; $SSH "$VPS_USER@$VPS_TS_IP" "sudo journalctl -k --since '@${START_EPOCH}' --no-pager 2>/dev/null | grep -iE 'out of memory|killed process' | tail -20"
+          } | tee -a "$EVIDENCE"
+          COUNT=$($SSH "$VPS_USER@$VPS_TS_IP" "sudo journalctl -k --since '@${START_EPOCH}' --no-pager 2>/dev/null | grep -ci 'killed process' || true")
+          echo "OOM-Kills seit Start: ${COUNT:-0}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${COUNT:-0}" -gt 0 ] && [ "$MODE" != "diagnose" ]; then
+            echo "::error::${COUNT} OOM-Kill(s) waehrend des Laufs – Host weiterhin unter Speicherdruck."
+            exit 1
+          fi
+
+      - name: "Zusammenfassung"
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Prod Rescue – $TARGET / $MODE"
+            echo ""
+            echo "- Actor: \`$ACTOR\`"
+            echo "- Tailscale: \`$VPS_TS_IP\` lastSeen \`$VPS_LAST_SEEN\` (~${VPS_SEEN_AGE_MIN} min)"
+            echo "- SSH erreichbar: \`${SSH_OK:-0}\`"
+            echo "- Evidenz: Artifact \`rescue-evidence\`"
+            echo ""
+            if [ "${SSH_OK:-0}" != "1" ]; then
+              echo "**Host nicht erreichbar.** Provider-Konsole → Reboot, danach \`mode=diagnose\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "Evidenz als Artifact"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rescue-evidence-${{ inputs.target }}-${{ inputs.mode }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/rescue-evidence.log
+          if-no-files-found: warn
+          retention-days: 14
