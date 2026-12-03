@@ -52,6 +52,7 @@ make deploy-dev
 | `01-tailscale-terraform.yml` | Dispatch | Tailscale-OAuth + ACLs (Terraform Plan/Apply) |
 | `02-tailscale-bootstrap.yml` | Dispatch | Phase 2a+2b: Tailscale install + join + SSH-Restrict (via Public-IP) |
 | `03-baseline-deploy.yml` | Dispatch | Phase 1: System-Baseline (via Tailscale-IP) |
+| `07-prod-rescue.yml` | Dispatch | OOM/Unreachable: read-only Diagnose, Stabilisierung, Runtime-RAM-Limits, kontrolliertes Wiederanfahren (siehe [`docs/workflows/prod-rescue-runbook.md`](docs/workflows/prod-rescue-runbook.md)) |
 | `ci.yml` | Push + PR | Lint + YAML + LivingDocs-Check |
 
 > **Ausführungsreihenfolge:** `00` → `01` → `02` (Bootstrap) → `03` (Baseline).
