@@ -40,6 +40,7 @@ def check_file(path: Path) -> list[str]:
         masked = any(
             MASK.search(lines[j]) and MASK.search(lines[j]).group(1) == var
             for j in range(start, i)
+            if not lines[j].lstrip().startswith("#")
         )
         if not masked:
             errors.append(

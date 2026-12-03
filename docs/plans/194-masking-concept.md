@@ -104,7 +104,8 @@ erforderlich**, um #194 zu schließen. Empfehlung: separat, nach dem Minimal-Fix
 Neues Skript `scripts/validate-workflows.py`:
 
 - Scannt alle `.github/workflows/*.yml` nach Schreibzugriffen auf `$GITHUB_ENV`
-  für `TS_TOKEN` **oder** `ACCESS_TOKEN` (`echo`, `printf`, Heredoc).
+  für `TS_TOKEN` **oder** `ACCESS_TOKEN` (`echo`, `printf`; Heredoc bewusst
+  nicht abgedeckt, siehe Folge-Issue #211).
 - Verlangt im selben `run:`-Block **vor** der Zeile ein `::add-mask::` für
   **denselben Variablennamen**; einzige erlaubte Ausnahme: `ACCESS_TOKEN` wird
   als `TS_TOKEN` exportiert (02:135), dafür ist die Maske auf `ACCESS_TOKEN` gültig.
@@ -113,6 +114,15 @@ Neues Skript `scripts/validate-workflows.py`:
 **Bewusst nicht im Guard:** `$GITHUB_OUTPUT` (kein Env-Block-Leak, aber Maskierung
 bleibt empfehlenswert) und dynamisch zusammengesetzte Variablennamen. Diese Fälle
 sind im Konzept dokumentiert; der Guard deckt die heutigen Muster vollständig ab.
+
+**Grenzen (fail-safe dokumentiert):**
+- Lookback 10 Zeilen; eine weiter oben stehende Maske wird als Verstoss gemeldet
+  (False Positive, aber sicher).
+- Kommentarzeilen werden beim Mask-Scan ignoriert (kein "Kommentar als Maske").
+- Eine Maske mit Literalwert (`::add-mask::abc`) erfuellt den Guard nicht; verlangt
+  wird die Variablen-Maske.
+- Indirekte Wege (`env:`-Block, Datei-Write, `GITHUB_OUTPUT`) sind nicht abgedeckt;
+  dafuer gilt die Agenten-Regel und das Review.
 
 Einbindung in `.github/workflows/ci.yml` als Step „Workflow-Secret-Hygiene“.
 Damit kann die Lücke nicht zurückkommen.
@@ -147,7 +157,8 @@ Damit kann die Lücke nicht zurückkommen.
 
 - [ ] Alle 8 Stellen haben `::add-mask::` vor dem Export.
 - [ ] `05-device-remove.yml:78` und `05-device-approve.yml:303` sind maskiert.
-- [ ] `scripts/validate-workflows.py` findet 0 Verstöße auf `main`.
+- [ ] `scripts/validate-workflows.py` findet auf `main` die 8 erwarteten Verstoesse
+  (Pre-Fix) und auf dem PR-Head 0.
 - [ ] CI grün.
 - [ ] Canary `diag-oc-state` dev/oc1: Log enthält kein `tskey-`, Env zeigt `***`.
 - [ ] Kein Workflow-Verhalten geändert (gleiche Steps, gleiche API-Calls).
@@ -157,7 +168,7 @@ Damit kann die Lücke nicht zurückkommen.
 
 ## 6. Rollback
 
-- Revert des PRs; die eine Zeile pro Workflow entfernen.
+- Revert des PRs; die zwei Zeilen pro Workflow sowie CI-Step und Skript entfernen.
 - Keine Secrets, keine Infrastruktur, keine Container betroffen.
 - Kein Datenverlust; keine Migration.
 
@@ -184,8 +195,8 @@ Damit kann die Lücke nicht zurückkommen.
 - **OAuth-Client V2 / V1-Fallback**: nur nötig, wenn eine echte Rotation gewünscht
   ist; nicht erforderlich für #194.
 - **`PRIVATE_KEY` in `00-generate-ssh-key.yml:53-55`**: gleiche Fehlerklasse
-  (unmaskierter Env-Export), aber deutlich sensitiver. **Follow-up-Issue** anlegen und
-  dort mit demselben Guard-Muster beheben; nicht Teil von #194.
+  (unmaskierter Env-Export), aber deutlich sensitiver. **Follow-up-Issue #211**;
+  nicht Teil von #194.
 
 ---
 
@@ -227,9 +238,14 @@ Geprüft gegen Issue #194, `main`-Workflows und Run-Logs; read-only.
 4. Zwei weitere Mint-Stellen (`05-device-remove:78`, `05-device-approve:303`)
    werden mitmaskiert (Defense in Depth; heute kein Leak).
 5. `PRIVATE_KEY` in `00-generate-ssh-key.yml:53-55` als separates
-   Follow-up-Issue aufgenommen (nicht #194).
+   Follow-up-Issue **#211** aufgenommen (nicht #194).
 6. Nitpicks: „Bereits korrekt“ nach Export/Mint getrennt; Null-/`null`-Guard
    vor `::add-mask::` ergänzt.
+7. Guard: Kommentarzeilen werden beim Mask-Scan ignoriert (verifizierter
+   False Negative behoben); Grenzen (Lookback, Literalmaske, indirekte Pfade)
+   in §3.3 dokumentiert.
+8. Abnahmekriterium §5 (main=8 / PR-Head=0) und §6 (zwei Zeilen/Workflow)
+   korrigiert.
 
 **Review-Belege:** Run `46071991430` (`TS_TOKEN: ***`), Run `38069410630`
 (Klartext-Leak), Runs `47056889294/47057663410/47058442249/47059973078`
