@@ -35,6 +35,20 @@
 - **Code-Server:** Docker-Volume (`code-server-data`)
 - **Traefik:** Docker-Volume (`traefik-data`)
 
+## Ressourcenlimits und OOM-Schutz
+
+- **Ist 2026-12:** Nur Ollama hat ein RAM-Limit (4 GiB, ohne Swap-Limit). OpenClaw,
+  Qdrant, code-server und Traefik laufen ohne `mem_limit`; der Host-OOM-Killer
+  entscheidet global (Vorfall 2026-12-01, vps-prod 27+ h offline).
+- **Testphase:** oc3/oc4 und Ollama sind aus (`docs/workflows/testphase-services-aus.md`).
+- **Soll (ADR-028):** `mem_limit` + `mem_reservation` + `memswap_limit` je Container,
+  Node-Heap-Caps (`NODE_OPTIONS=--max-old-space-size`), Ollama `KEEP_ALIVE=5m`.
+- **Budget:** 7,7 GiB Host = max. 2 OpenClaw-Instanzen; 3 OCs + Ollama brauchen 16 GiB.
+- **Lockout-Schutz:** `OOMScoreAdjust=-900` fuer `sshd`/`tailscaled`; Container-Limits
+  halten den Kill im Cgroup.
+- **Monitoring:** T-010 (RAM/Swap/OOM/`lastSeen`) ist offen; `07-prod-rescue`
+  (PR #207, offen) liefert die Evidenz read-only.
+
 ## Backup (Tech-Debt)
 - Später zu definieren – siehe #11
 - `scripts/restore.sh` als Gerüst vorhanden

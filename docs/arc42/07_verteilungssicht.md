@@ -15,7 +15,7 @@
     ├── Container: code-server  → Port 8443 (via Traefik)
     ├── Container: openclaw-oc1 → Port 18789 (localhost-only, TS-Serve-TLS) – Default-Gateway
     ├── Container: openclaw-oc2 → Port 18790 (localhost-only, TS-Serve-TLS) – DevOps (4 Agents)
-    └── Container: openclaw-oc3 → Port 18791 (aktiv, Best-Practice-Referenz)
+    └── Container: openclaw-oc3 → Port 18791 (Testphase 2026-12: aus; vorher Best-Practice-Referenz)
 ```
 
 ## Netzwerk-Security (nach SSH-Transition)
@@ -26,7 +26,7 @@
 | Qdrant | localhost + Tailscale | Tailscale ACL |
 | Code-Server | Tailscale (Traefik-Route) | Traefik-ForwardAuth |
 | OpenClaw OC1/OC2 | Tailscale via Serve-TLS (18789/18790) | Gateway-Token + Tailscale ACL |
-| OpenClaw OC3 | DEV: aktiv (Best-Practice-Referenz, Benchmark – Design 01-oc2-oc3-benchmark); PROD: aktiv (Best-Practice-Referenz, seit 2026-08-12) | Port 18791 |
+| OpenClaw OC3 | Testphase 2026-12: **aus** (DEV und PROD; vorher Best-Practice-Referenz/Benchmark). Siehe `docs/workflows/testphase-services-aus.md` | Port 18791 |
 | Agenten-Tresor (Bitwarden) | Ausgehend aus den OC-Containern zur Bitwarden EU-Cloud; Zugangsdaten aus `/etc/ia4/oc-bitwarden.env` (root, 0600, Workflow 04 `bitwarden_secret`) | Freigabe per Telegram bei jeder Suche (zeigt nur Namen) und beim Lesen eines Eintrags, Lesen gilt 10 Min. für diesen Eintrag (Plugin `ia4-vault-approval`, keine harte Grenze, ADR-027) |
 
 ## SSH-Transition (zeitlich)

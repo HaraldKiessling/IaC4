@@ -1,6 +1,14 @@
 ---
 env: dev
 
+# Testphase 2026-12 (Harald): oc3/oc4 und Ollama aus, um RAM auf dem VPS zu entlasten.
+# oc4 ist nicht in openclaw_instances (Pilot-Rest), wird aber als Container gestoppt.
+# Rueckweg: ollama_enabled: true, openclaw_disabled_containers: [], oc3 enabled: true + Deploy.
+# Details: docs/workflows/testphase-services-aus.md
+ollama_enabled: false
+openclaw_disabled_containers:
+  - oc4
+
 # Memory-Seed aktiv (Design 06 K4-2): DEV-Benchmark-Arme indexieren den Seed
 # (qmd-Backend + local memorySearch); prod bleibt vanilla (Default all.yml = false).
 openclaw_memory_seed: true
@@ -104,7 +112,9 @@ openclaw_instances:
     # (Vererbung an Kinder); Steuerung via AGENTS.md-Mandat (weich).
     agent_workspaces: true
   - name: oc3
-    enabled: true
+    # Testphase 2026-12 (Harald): oc3 und oc4 aus, Ollama aus.
+    # Siehe docs/workflows/testphase-services-aus.md. Rueckweg: enabled: true + Deploy.
+    enabled: false
     port: 18791
     label: "OC3 – Best-Practice-Referenz (Benchmark, Design 01-oc2-oc3-benchmark)"
     llm_provider: deepseek

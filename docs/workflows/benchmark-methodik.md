@@ -8,6 +8,8 @@
 
 ### 1.1 Instanzen (vps-dev, Ports fix)
 
+> **Testphase 2026-12:** OC3 ist aus (ADR-028). Benchmark-Laeufe mit OC3 sind bis zur Reaktivierung nicht moeglich; OC1/OC2 bleiben verfuegbar.
+
 | Arm | Instanz | Agent | Modell (Orchestrator) | Rolle |
 |---|---|---|---|---|
 | OC1 | `oc1` (18789) | `main` | deepseek-v4-pro* | Vanilla-Baseline (kein agents.list) |

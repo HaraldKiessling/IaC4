@@ -48,6 +48,50 @@
     - oc.enabled | default(false)
     - openclaw_instance_filter == 'all' or oc.name == openclaw_instance_filter
 
+# Testphase 2026-12 (Harald): "enabled: false" ist deklarativ und beendet einen laufenden
+# Container NICHT. Deshalb deaktivierte Instanzen und explizite Alt-Container hier stoppen.
+# Docker merkt sich den manuellen Stop bei "restart: unless-stopped" auch ueber Daemon-Restarts.
+- name: "Deaktivierte OpenClaw-Namen ermitteln (enabled=false + Extra-Liste)"
+  ansible.builtin.set_fact:
+    openclaw_disabled_names: >-
+      {{ ((openclaw_instances | selectattr('enabled', 'defined') | rejectattr('enabled') | map(attribute='name') | list)
+          + (openclaw_instances | rejectattr('enabled', 'defined') | map(attribute='name') | list)
+          + (openclaw_disabled_containers | default([]))) | unique }}
+
+- name: "Deaktivierte Container-Existenz pruefen"
+  community.docker.docker_container_info:
+    name: "openclaw-{{ item }}"
+  loop: "{{ openclaw_disabled_names }}"
+  register: _oc_disabled_info
+  failed_when: false
+
+- name: "Deaktivierte laufende OpenClaw-Container stoppen (Testphase)"
+  # Bewusst `docker stop` statt community.docker.docker_container: das Modul hat mit
+  # state=stopped und ohne image den Container neu erzeugt (Bare-Container ohne Mounts).
+  ansible.builtin.command:
+    argv: ["docker", "stop", "openclaw-{{ item.item }}"]
+  loop: >-
+    {{ _oc_disabled_info.results | default([])
+       | selectattr('exists', 'defined') | selectattr('exists')
+       | selectattr('container.State.Running', 'defined') | selectattr('container.State.Running')
+       | list }}
+  loop_control:
+    label: "openclaw-{{ item.item }}"
+  changed_when: true
+
+- name: "Deaktivierte, nie gestartete Platzhalter entfernen (Testphase)"
+  community.docker.docker_container:
+    name: "openclaw-{{ item.item }}"
+    state: absent
+  loop: >-
+    {{ _oc_disabled_info.results | default([])
+       | selectattr('exists', 'defined') | selectattr('exists')
+       | selectattr('container.State.Status', 'defined')
+       | selectattr('container.State.Status', 'equalto', 'created')
+       | list }}
+  loop_control:
+    label: "openclaw-{{ item.item }}"
+
 # Härtung 2026-10-05 (fail-closed, aber kein Skip): Erwartete (enabled+gefilterte) Instanzen
 # ableiten und den gesammelten openclaw_instance_results aus instance.yml dagegen pruefen.
 - name: Erwartete Instanzen (enabled, ggf. Filter) ermitteln
@@ -60,6 +104,15 @@
                if (openclaw_instance_filter in (openclaw_instances | selectattr('enabled', 'defined')
                                                 | selectattr('enabled') | map(attribute='name') | list))
                else []) }}
+
+- name: "Filter auf deaktivierte/unbekannte Instanz ablehnen (fail-closed)"
+  ansible.builtin.assert:
+    that:
+      - openclaw_instance_filter == 'all' or (openclaw_expected_instances | length > 0)
+    fail_msg: >-
+      Instanz '{{ openclaw_instance_filter }}' ist nicht enabled oder unbekannt.
+      Deploy abgebrochen, damit ein Filter nicht still als No-Op durchlaeuft.
+    success_msg: "Filter '{{ openclaw_instance_filter }}' ist gueltig."
 
 - name: "Aggregat-Assert – ALLE Instanzen bearbeitet, keine ungesund (fail-closed)"
   ansible.builtin.assert:

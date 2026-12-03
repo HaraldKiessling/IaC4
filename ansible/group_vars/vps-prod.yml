@@ -1,6 +1,14 @@
 ---
 env: prod
 
+# Testphase 2026-12 (Harald): oc3/oc4 und Ollama aus, um RAM auf dem VPS zu entlasten.
+# oc4 existiert auf prod nicht; der Eintrag ist defensiv (Cleanup no-op).
+# Rueckweg: ollama_enabled: true, openclaw_disabled_containers: [], oc3 enabled: true + Deploy.
+# Details: docs/workflows/testphase-services-aus.md
+ollama_enabled: false
+openclaw_disabled_containers:
+  - oc4
+
 # Browser-SSRF (Owner 2026-09-26): private/Tailnet-Ziele, die der Agent-Browser selbst
 # navigieren darf. Enge Host-Ausnahme statt dangerouslyAllowPrivateNetwork.
 openclaw_browser_ssrf_hostnames:
@@ -38,7 +46,9 @@ openclaw_instances:
     gh_token_env: "PROD_OC2_GH_TOKEN"
     agents: [Orchestrator, Architect, "Engineer Pro", Reviewer]
   - name: oc3
-    enabled: true
+    # Testphase 2026-12 (Harald): oc3 und oc4 aus, Ollama aus.
+    # Siehe docs/workflows/testphase-services-aus.md. Rueckweg: enabled: true + Deploy.
+    enabled: false
     port: 18791
     label: "OC3 – Best-Practice-Referenz (4 Agents, Modell-Mix – Design 01-oc2-oc3-benchmark)"
     llm_provider: deepseek

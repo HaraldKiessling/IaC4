@@ -1,0 +1,178 @@
+# ADR-028: Container-Ressourcenlimits und OOM-Schutz
+
+- **Status:** Vorgeschlagen (Proposed)
+- **Datum:** 2026-12-03
+- **Kontext:** Host-OOM auf `vps-prod` am 2026-12-01, wiederkehrende Kills am 2026-11-21/22.
+- **Betrifft:** ADR-022 (Ollama-Limits), ADR-025 (OpenClaw-Container), ADR-017 (Pinning).
+
+## Kontext
+
+`vps-prod` hat 7,7 GiB nutzbaren RAM und 4 GiB Swap. Am 2026-12-01 20:42 UTC wurde der
+Host im Tailnet offline; die Konsole zeigte wiederholt:
+
+```
+Out of memory: Killed process … (MainThread) … oom_score_adj:1000
+```
+
+`MainThread` ist der Node-Worker der OpenClaw-Container
+(`/app/dist/process/spawn-broker/worker.js`) [I]. Die Kills treffen also die
+OpenClaw-Prozesse, nicht einen Fremddienst.
+
+Messungen [I]:
+
+| Zeit | RAM belegt | RAM frei | Swap belegt | Quelle |
+| --- | --- | --- | --- | --- |
+| 2026-11-21 20:36 | 5,2 GiB | 0,9 GiB | 3,1 / 4,0 GiB | `diag-oc-state` prod/oc1 |
+| 2026-11-22 11:06 | 5,6 GiB | 1,0 GiB | 3,3 / 4,0 GiB | `diag-oc-state` prod/oc1 |
+| 2026-12-02 ~17:30 | – | – | – | OC1/OC2/OC3 einzeln gestoppt/gestartet |
+| 2026-12-03 00:17 | Host nicht erreichbar | – | – | SSH-Timeouts, `lastSeen` 01.12. 20:42 |
+| 2026-12-03 06:44 (dev) | 5,0 GiB | 2,9 GiB | 2,4 / 4,0 GiB | nach Testphase, nur oc1+oc2 |
+
+Der Ist-Zustand der Limits [I]:
+
+| Container | RAM-Limit | Swap-Limit | Reservation | Anmerkung |
+| --- | --- | --- | --- | --- |
+| `openclaw-oc1/2/3` | **keins** (`memory.max = max`) | keins | keins | 0,9–2,8 GiB je Instanz beobachtet |
+| `ollama` | 4 GiB | **keins explizit** | 2 GiB | `KEEP_ALIVE=24h`, Pre-Warm |
+| `qdrant` | keins | keins | keins | HNSW-Index im RAM |
+| `code-server` | keins | keins | keins | Node-Prozess |
+| `traefik` | keins | keins | keins | Proxy |
+
+Nur Ollama hat ein Limit. Alles andere kann den Host-Speicher unbegrenzt belegen; der
+Kernel-OOM-Killer entscheidet dann global, wen er tötet.
+
+## Entscheidungsfrage
+
+Wie werden die Container so begrenzt, dass ein einzelner Dienst den Host nicht mehr in
+den OOM zieht – ohne den Betrieb unnötig einzuschränken?
+
+## Optionen
+
+### A: Pro-Container-Limits + Node-Heap-Caps + Ollama-Tuning (Empfehlung)
+
+- `mem_limit`, `mem_reservation`, `memswap_limit` je Compose-Service.
+- `NODE_OPTIONS=--max-old-space-size=…` für Node-Services, damit der GC vor dem
+  cgroup-Limit greift.
+- Ollama: `KEEP_ALIVE` runter, `NUM_PARALLEL=1`, `MAX_LOADED_MODELS=1`, Swap-Limit.
+- **Fachlich:** Der OOM-Kill bleibt im Container-Cgroup; Host, `sshd` und `tailscaled`
+  bleiben handlungsfähig. Kein Lockout mehr.
+- **Risiko:** Ein zu niedriges Limit killt den Container. Gegenmaßnahme: Limits aus
+  Messwerten ableiten, 20–30 % Puffer, Rollback über group_vars.
+
+### B: Nur Instanzen reduzieren, keine Limits
+
+- **Fachlich:** Wirkt sofort (weniger Verbraucher), aber jeder verbleibende Container
+  kann weiterhin den Host füllen. Kein Schutz gegen einen einzelnen Ausreißer.
+- **Bewertung:** notwendige, aber nicht hinreichende Maßnahme. In der Testphase bereits
+  umgesetzt (oc3/oc4/Ollama aus).
+
+### C: Host vergrößern (16 GiB)
+
+- **Fachlich:** Einfachste Lösung, beseitigt aber nur den Druck, nicht die Ursache.
+  Ohne Limits bleibt ein einzelner Leak ein Risiko.
+- **Bewertung:** sinnvoll, wenn drei OCs + Ollama dauerhaft gebraucht werden; teurer
+  und keine Sofortmaßnahme.
+
+### D: Nichts ändern
+
+- **Bewertung:** verworfen. Der Vorfall hat den Host 27+ Stunden offline genommen.
+
+## Empfehlung
+
+**Option A, kombiniert mit B für die Testphase.** Konkrete Limits (7,7-GiB-Host):
+
+| Container | `mem_limit` | `mem_reservation` | `memswap_limit` | Begründung |
+| --- | --- | --- | --- | --- |
+| `openclaw-oc1` | 1536 MiB | 512 MiB | 1792 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet |
+| `openclaw-oc2` | 3072 MiB | 1024 MiB | 3584 MiB | 4 Agents; 2,3–2,8 GiB beobachtet → 3 GiB + Puffer |
+| `openclaw-oc3` | 1536 MiB | 512 MiB | 1792 MiB | nur wenn aktiv; auf 7,7 GiB nicht mit oc1+oc2 |
+| `ollama` | 2048 MiB | 512 MiB | 2560 MiB | nomic ~0,3–1 GiB; 24h-Keep-Alive war der Treiber |
+| `qdrant` | 512 MiB | 128 MiB | 768 MiB | 3072d-Collection klein, HNSW im RAM |
+| `code-server` | 512 MiB | 128 MiB | 768 MiB | Node; Heap-Cap 384 MiB |
+| `traefik` | 128 MiB | 64 MiB | 192 MiB | Proxy |
+
+`memswap_limit` ist Pflicht: Ohne expliziten Wert gilt bei gesetztem `mem_limit`
+`2 × mem_limit` als Gesamtlimit (RAM + Swap) [V: Docker Resource Constraints].
+Bei Ollama wären das 8 GiB – mehr als der Host-Swap.
+
+### Budget-Szenarien
+
+| Szenario | Summe (inkl. ~1,0 GiB Host) | Headroom auf 7,7 GiB |
+| --- | --- | --- |
+| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~6,6 GiB | ~1,1 GiB |
+| Ein OC + Ollama + Rest | ~5,6 GiB | ~2,1 GiB |
+| Zwei OCs + Ollama | ~8,6 GiB | **negativ (~ -0,9 GiB)** |
+| Drei OCs + Ollama (alter Zustand) | ~10,1 GiB | **negativ (~ -2,4 GiB)** |
+
+Daraus folgt: Auf 7,7 GiB sind **zwei OCs plus Ollama** nicht moeglich. Entweder
+Ollama aus (dann ~1,1 GiB Headroom) oder nur ein OC (dann ~2,1 GiB). Drei OCs +
+Ollama brauchen 16 GiB.
+
+## Versteckte Limitierungen, die OOM auslösen können
+
+1. **Docker-Swap-Default:** `mem_limit` ohne `memswap_limit` erlaubt 2× als RAM+Swap [V].
+   Ollama konnte so bis 8 GiB (4 RAM + 4 Swap) belegen.
+2. **Node-Heap-Default:** Auf 64-bit liegt `--max-old-space-size` im Bereich mehrerer
+   GiB [V: Node CLI]. Ein einzelner OpenClaw- oder code-server-Prozess kann damit weit
+   über ein sinnvolles Container-Limit wachsen, bevor der GC eingreift.
+3. **`vm.swappiness=60` (Default):** Der Host swappt früh; unter Druck entsteht
+   Swap-Thrash, der Host wird langsam und `tailscaled`/`sshd` verhungern.
+4. **Kein OOM-Schutz für Systemdienste:** `sshd` und `tailscaled` haben kein
+   `OOMScoreAdjust`; ein Host-OOM kann sie treffen → Lockout trotz laufendem Host.
+5. **`restart: unless-stopped` ohne Limit:** OOM-Kill → sofortiger Neustart → erneuter
+   OOM. Das erklärt die wiederholten Kills im Screenshot.
+6. **Fehlende Log-Rotation:** Nur Ollama und Traefik haben `json-file`-Limits. Die
+   anderen Container können die Disk füllen (kein RAM-OOM, aber ein verwandter
+   Betriebsfehler).
+7. **Qdrant ohne RAM-Budget:** HNSW + Payload liegen im RAM; ohne Limit kann eine
+   große Collection den Host füllen.
+
+## Konsequenzen
+
+- Jeder Container hat ein hartes RAM- und Swap-Budget; OOM bleibt im Cgroup.
+- `NODE_OPTIONS` wird je Node-Service gesetzt; bei mehreren Worker-Prozessen ist das
+  Container-Limit der Backstop.
+- Ollama verliert RAM, wenn es nicht genutzt wird (`KEEP_ALIVE=5m`), statt 24 h resident.
+- Die Testphase (oc3/oc4/Ollama aus) bleibt der erste Schritt; Limits sind der zweite.
+- Monitoring (T-010, OOM/RAM/`lastSeen`) wird zur Pflicht; T-003 bleibt der allgemeine
+  Monitoring-Debt. Ohne Alarm sieht man den naechsten Anstieg erst beim Ausfall.
+
+## Worst-Case / Rollback
+
+- **Worst-Case:** Ein Limit ist zu knapp → der Container wird im Cgroup gekillt.
+  Rollback: Wert in `group_vars` erhöhen (oder `mem_limit` entfernen) und Deploy.
+  Es gehen keine Daten verloren; die Bind-Mounts bleiben.
+- **Worst-Case:** `docker update` zur Laufzeit (Rescue-Workflow) wird angewendet, aber nicht
+  persistiert. Nach einem Recreate gilt wieder die Compose-Definition.
+- **Rollback der Testphase:** `ollama_enabled: true`, `openclaw_disabled_containers: []`,
+  oc3 `enabled: true` + Deploy.
+
+## Evidenz
+
+- `[I]` Screenshot 2026-12-03: Kernel-OOM, `(MainThread)`, `oom_score_adj:1000`.
+- `[I]` `diag-oc-state` prod/oc1, Runs 44947057287 (21.11.) und 45015562522 (22.11.):
+  RAM/Swap-Verbrauch, `HostConfig.Memory=0`.
+- `[I]` `07-prod-rescue` dev/oc1, Run 47052259945: nach Testphase 2,9 GiB frei.
+- `[V]` Docker Resource Constraints: <https://docs.docker.com/engine/containers/resource_constraints/>
+- `[V]` Compose `mem_limit`/`memswap_limit`: <https://docs.docker.com/reference/compose-file/services/#mem_limit>
+- `[V]` Node `--max-old-space-size`: <https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib>
+- `[V]` Ollama FAQ (Keep-Alive, parallele Requests): <https://docs.ollama.com/faq>
+- `[V]` Qdrant Configuration: <https://qdrant.tech/documentation/guides/configuration/>
+- `[V]` systemd `OOMScoreAdjust`: <https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#OOMScoreAdjust=>
+
+## Umsetzungsplan
+
+1. **P1 (sofort):** Testphase oc3/oc4/Ollama aus (PR #209, DEV ausgerollt).
+2. **P2 (kurzfristig):** Limits + Node-Heap + Ollama-Tuning in den Compose-Templates;
+   Werte als `group_vars`-Variablen, Defaults wie oben.
+3. **P3 (kurzfristig):** Monitoring/Alerting (T-010, OOM/RAM/`lastSeen`; T-003 allgemein): `MemAvailable`, Swap, OOM-Zähler,
+   `lastSeen`; Alarm bei < 1 GiB frei.
+4. **P4 (mittel):** Swap 8 GiB, `vm.swappiness=10`, `OOMScoreAdjust=-900` für
+   `sshd`/`tailscaled`, Log-Rotation für alle Container.
+5. **P5 (strategisch):** Entscheidung 2 OCs auf 7,7 GiB oder 16-GiB-Host für 3 OCs.
+
+## Offene Punkte
+
+- Harald: Annahme der Limit-Werte (insbesondere oc2 3072 MiB vs. beobachtete 2,8 GiB).
+- Harald: 2-OC-Grenze auf 7,7 GiB oder Host-Upgrade.
+- Prüfen, ob `NODE_OPTIONS` von OpenClaw an alle Worker vererbt wird (Test auf DEV).
