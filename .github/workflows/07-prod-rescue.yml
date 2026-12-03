@@ -86,7 +86,7 @@ jobs:
       ACTOR: ${{ github.actor }}
       VPS_USER: ${{ secrets.VPS_USER }}
       SSH_KEY: ${{ secrets.SSH_KEY }}
-      EVIDENCE: ${{ runner.temp }}/rescue-evidence.log
+      EVIDENCE: /tmp/rescue-evidence.log
 
     steps:
       - name: "Eingaben pruefen (fail-closed)"
@@ -320,6 +320,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rescue-evidence-${{ inputs.target }}-${{ inputs.mode }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/rescue-evidence.log
+          path: /tmp/rescue-evidence.log
           if-no-files-found: warn
           retention-days: 14
