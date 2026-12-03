@@ -83,6 +83,14 @@ Deshalb jetzt:
 - nie gestartete Platzhalter (`State.Status == created`) werden entfernt;
 - beim Reaktivieren erzeugt Compose den Container frisch aus der Config.
 
+## Naechster Schritt
+
+Die Testphase entlastet den Host, beseitigt aber nicht die Ursache: unlimitierte
+Container. Analyse und Limit-Matrix stehen in
+[ADR-028](../adr/ADR-028-container-ressourcenlimits.md) und
+[oom-analyse-2026-12](../plans/oom-analyse-2026-12.md). Umsetzung als eigener PR
+(`mem_limit`, `memswap_limit`, Node-Heap-Caps, Ollama-Tuning).
+
 ## Bekannte Nebenwirkung
 
 - `scripts/bdd/docker-traefik.bdd.ps1` testet O1-O3 (Ollama-API, Modell,
