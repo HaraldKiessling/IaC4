@@ -78,8 +78,8 @@ Erwartung je Target:
 
 - oc3 temporaer aktiviert: Run 47056889294, `Alle 1 Instanzen gesund: oc3`.
 - Danach wieder deaktiviert und Cleanup gegen den **laufenden** Container: Run
-  47057663410, `changed: openclaw-oc3`, `failed=0`; danach `Exited (0)` mit korrektem
-  Image-Tag (kein Bare-Recreate, keine fehlenden Mounts).
+  47057663410, `changed: openclaw-oc3`, `failed=0`. Zustand aus Run 47058256646:
+  `Exited (0)`, Image `2026.11.4`, `mem=0`, `restarts=0` (kein Bare-Recreate).
 - Filter-Guard: Deploy mit `instance=oc3` bei deaktivierter Instanz schlaegt jetzt
   fail-closed fehl (Run 47058442249) statt gruen als No-Op.
 - Ollama auf DEV war entgegen der ersten Annahme installiert (`Up 4 months`); am
