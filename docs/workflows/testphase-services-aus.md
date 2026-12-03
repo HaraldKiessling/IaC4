@@ -70,9 +70,18 @@ sudo docker ps -a --filter name=^ollama$
 
 Erwartung je Target:
 
-- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3`/`oc4` nicht vorhanden; `ollama` nicht vorhanden.
+- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden; `ollama` nicht vorhanden.
 - **PROD:** `openclaw-oc1`/`oc2` laufen; `openclaw-oc3` `Exited`; `ollama` `Exited`;
   `oc4` nicht vorhanden (der defensive Eintrag ist ein No-op).
+
+## Verifikation der Mechanik (2026-12-03, DEV)
+
+- oc3 temporaer aktiviert: Run 47056889294, `Alle 1 Instanzen gesund: oc3`.
+- Danach wieder deaktiviert und Cleanup gegen den **laufenden** Container: Run
+  47057663410, `changed: openclaw-oc3`, `failed=0`; danach `Exited (0)` mit korrektem
+  Image-Tag (kein Bare-Recreate, keine fehlenden Mounts).
+- Filter-Guard: Deploy mit `instance=oc3` bei deaktivierter Instanz schlaegt jetzt
+  fail-closed fehl (Run 47058442249) statt gruen als No-Op.
 
 ## Rueckweg
 
