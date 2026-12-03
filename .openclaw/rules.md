@@ -22,6 +22,10 @@ Der Orchestrator **delegiert** gemäß Delegations-Matrix – er macht nicht all
 - Sub-Agents haben kein `web_search` → Orchestrator liefert Quellen mit (Task-Briefing immer mit Belegen)
 - Nie `sed`/Regex-Editing auf YAML/JSON/Templates – gezielt editieren + Parser-Validierung (P4b)
 
+## Secrets
+- Tokens/Passwörter nie unmaskiert in `$GITHUB_ENV`; `::add-mask::` vor dem Export (gleicher Variablenname) oder step-lokal halten; kein `set -x`/`curl -v` mit Secrets.
+- CI-Guard `scripts/validate-workflows.py` ist Pflicht (Issue #194).
+
 ## Kommunikation
 - GitHub-Artefakte als klickbare URLs (nie rohe IDs)
 - Issue-Nummern mit Kurztitel

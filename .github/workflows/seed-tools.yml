@@ -68,6 +68,8 @@ jobs:
           TS_TOKEN=$(curl -s --max-time 30 --data-urlencode "client_id=$TS_CLIENT_ID" \
             --data-urlencode "client_secret=$TS_CLIENT_SECRET" \
             "https://api.tailscale.com/api/v2/oauth/token" | jq -r '.access_token')
+          [ -n "$TS_TOKEN" ] && [ "$TS_TOKEN" != "null" ] || { echo "::error::kein TS-Token"; exit 1; }
+          echo "::add-mask::${TS_TOKEN}"
           echo "TS_TOKEN=${TS_TOKEN}" >> "$GITHUB_ENV"
 
       - name: VPS Tailscale-IP ermitteln
