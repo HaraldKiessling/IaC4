@@ -78,6 +78,8 @@ jobs:
           TS_TOKEN=$(curl -s -d "client_id=${TS_CLIENT_ID}" -d "client_secret=${TS_CLIENT_SECRET}" \
             "https://api.tailscale.com/api/v2/oauth/token" \
             | python3 -c "import json,sys; print(json.load(sys.stdin)['access_token'])")
+          [ -n "${TS_TOKEN}" ] || { echo "::error::kein TS-Token"; exit 1; }
+          echo "::add-mask::${TS_TOKEN}"
           VPS_IP=$(curl -s -H "Authorization: Bearer ${TS_TOKEN}" \
             "https://api.tailscale.com/api/v2/tailnet/${TS_TAILNET}/devices?fields=hostname,addresses" \
             | python3 -c "

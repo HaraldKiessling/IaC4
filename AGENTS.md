@@ -20,6 +20,7 @@
 | **`dev` Push** = autonom (kein PR nötig); Push und Merge auf den Branch `dev` sind frei; Merge-Gate und Merge-Freigabe gelten nur für `main`. Der DEV-Deploy (`workflow_dispatch`, `target=dev`) bleibt erst nach bestandenem Agenten-Review erlaubt, auch wenn der Code auf `dev` liegt | Orchestrator |
 | **PR `grün` vor Fertig-Meldung** – erst done, wenn alle CI-Checks pass | Alle |
 | **Nie Secrets committen** – immer GH Secrets + `.env.example` | Alle |
+| **Secrets/Tokens nie unmaskiert in `$GITHUB_ENV`** – vor jedem Export `::add-mask::` für **denselben** Variablennamen (oder step-lokal halten); kein `set -x`/`curl -v` mit Secrets; CI-Guard `scripts/validate-workflows.py` ist Pflicht (Vorfall #194) | Alle |
 | **Nie Gateway-Prozess killen** (Vorfall 2026-07-16, 6h Downtime) | Alle |
 | **`main` bleibt immer sauber: Merge auf `main` erst nach bestandenem unabhängigem Agenten-Review, DEV-Vorstellung + expliziter Freigabe** – Ergebnis auf DEV (Deploy-Run-Link, Testnachweis, Test-Kontext) MUSS Harald vorgestellt sein; erst seine ausdrückliche Freigabe danach = Auftrag zum Merge (dann nicht erneut rückfragen). Freigabe vor der DEV-Vorstellung zählt nicht. Gilt auch für andere Repos von Harald (u. a. Home Assistant) | Alle |
 | **Image-Pin/Config-Schema: erst validieren, dann EINE dev-OC aus dem Branch** – `openclaw config schema` + `config validate --json` (isoliertes State-Dir) + Frisch-Install-Test auf einer dev-Instanz (wipe/deploy); nie prod zuerst, kein Pin-Downgrade. Details: `docs/openclaw/image-pin-upgrade.md` (Vorfall 2026-11-18) | Alle |

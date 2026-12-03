@@ -23,6 +23,8 @@
 
 **Nicht in diesem Repo:** Secret-Werte (nur Env-Referenzen in Workflow/group_vars); Ollama braucht keinen Key (lokal, Docker-DNS)
 
+**Workflow-Hygiene (#194):** Tokens/Passwörter nie unmaskiert nach `$GITHUB_ENV`; `::add-mask::` vor dem Export (gleicher Variablenname) oder step-lokal halten; kein `set -x`/`curl -v` mit Secrets; CI-Guard `scripts/validate-workflows.py`. Details: `docs/plans/194-masking-concept.md`.
+
 ### GH-Token-Provisioning (Issue #201)
 
 - **Kette:** GH-Secret `<T>_OC<n>_GH_TOKEN` → Job-Env in Workflow 04 → `group_vars/vps-{dev,prod}.yml` (`gh_token_env`) → Rolle `openclaw-gateway` (`oc_gh_token`) → Compose-Env `GH_TOKEN` + Workspace-File `.gh-read-token` (0600).
