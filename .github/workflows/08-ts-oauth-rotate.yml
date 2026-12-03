@@ -54,7 +54,7 @@ env:
   TF_VERSION: "1.11.0"
   TF_STATE_CACHE_KEY: "terraform-state-ts-rotate-v2"
   TS_TAILNET: ${{ secrets.TAILSCALE_TAILNET }}
-  TS_API_KEY: ${{ secrets.TAILSCALE_API_KEY }}
+  TS_API_KEY: ${{ vars.TS_API_KEY_ACTIVE == 'V2' && secrets.TAILSCALE_API_KEY_V2 || secrets.TAILSCALE_API_KEY }}
   V1_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
   V1_SECRET: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
   V2_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID_V2 }}
@@ -102,7 +102,7 @@ jobs:
         shell: bash
         env:
           TS_TAILNET: ${{ secrets.TAILSCALE_TAILNET }}
-          TS_API_KEY: ${{ secrets.TAILSCALE_API_KEY }}
+          TS_API_KEY: ${{ vars.TS_API_KEY_ACTIVE == 'V2' && secrets.TAILSCALE_API_KEY_V2 || secrets.TAILSCALE_API_KEY }}
           V1_ID: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
           V1_SECRET: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
         run: |
@@ -170,7 +170,7 @@ jobs:
         if: inputs.mode == 'dry_run'
         shell: bash
         env:
-          TF_VAR_tailscale_api_key: ${{ secrets.TAILSCALE_API_KEY }}
+          TF_VAR_tailscale_api_key: ${{ vars.TS_API_KEY_ACTIVE == 'V2' && secrets.TAILSCALE_API_KEY_V2 || secrets.TAILSCALE_API_KEY }}
           TF_VAR_tailscale_tailnet: ${{ secrets.TAILSCALE_TAILNET }}
           GH_ADMIN_TOKEN: ${{ secrets.GH_TOKEN }}
         working-directory: terraform
@@ -182,7 +182,7 @@ jobs:
             "https://api.tailscale.com/api/v2/tailnet/$TF_VAR_tailscale_tailnet/devices?fields=hostname" || echo 000)
           echo "api_key_http=$code"
           if [ "$code" != "200" ]; then
-            echo "::error::TAILSCALE_API_KEY ungueltig (HTTP $code). Issue #133: neuen API-Token in der Tailscale-Konsole erzeugen und als TAILSCALE_API_KEY setzen."
+            echo "::error::TAILSCALE_API_KEY ungueltig (HTTP $code). Issue #133: neuen API-Token in der Tailscale-Konsole erzeugen und als TAILSCALE_API_KEY_V2 setzen (TS_API_KEY_ACTIVE=V2) oder TAILSCALE_API_KEY reparieren."
             exit 1
           fi
 
@@ -191,7 +191,7 @@ jobs:
         shell: bash
         working-directory: terraform
         env:
-          TF_VAR_tailscale_api_key: ${{ secrets.TAILSCALE_API_KEY }}
+          TF_VAR_tailscale_api_key: ${{ vars.TS_API_KEY_ACTIVE == 'V2' && secrets.TAILSCALE_API_KEY_V2 || secrets.TAILSCALE_API_KEY }}
           TF_VAR_tailscale_tailnet: ${{ secrets.TAILSCALE_TAILNET }}
           TF_IN_AUTOMATION: true
         run: |
