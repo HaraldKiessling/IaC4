@@ -23,11 +23,11 @@ nicht aus einem GitHub-Runner. Dann hilft nur die Provider-Konsole.
 3. `mode=stabilize` mit `keep=oc1`: stoppt oc2/oc3 (und optional `ollama`), damit der
    Host Luft bekommt. `restart: unless-stopped` startet manuell gestoppte Container
    nicht von selbst wieder.
-4. `mode=limits` mit `memory_mb=1536`: setzt zur Laufzeit ein RAM-Limit je
-   OpenClaw-Container (`docker update`). Container mit >70 % Auslastung werden
-   uebersprungen, damit das neue Limit keinen sofortigen OOM ausloest.
-5. `mode=restore`: startet oc1 → oc2 → oc3 einzeln, jeweils nur wenn
+4. `mode=restore`: startet oc1 → oc2 → oc3 einzeln, jeweils nur wenn
    `MemAvailable > 1200 MiB`, und prueft nach 20 s den Status.
+5. `mode=limits` **nach** dem Wiederanfahren erneut ausfuehren: frische Container
+   starten mit niedriger Auslastung, der 70-%-Guard greift dann nicht. Vorher
+   `limits` nur auf bereits laufende Container (z. B. oc1) anwenden.
 
 ## Eingaben
 
