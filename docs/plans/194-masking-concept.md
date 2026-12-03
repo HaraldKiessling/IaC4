@@ -106,7 +106,7 @@ Neues Skript `scripts/validate-workflows.py`:
 - Scannt alle `.github/workflows/*.yml` nach Schreibzugriffen auf `$GITHUB_ENV`
   für `TS_TOKEN` **oder** `ACCESS_TOKEN` (`echo`, `printf`; Heredoc bewusst
   nicht abgedeckt, siehe Folge-Issue #211).
-- Verlangt im selben `run:`-Block **vor** der Zeile ein `::add-mask::` für
+- Verlangt **innerhalb der letzten 10 Zeilen vor** der Zeile ein `::add-mask::` für
   **denselben Variablennamen**; einzige erlaubte Ausnahme: `ACCESS_TOKEN` wird
   als `TS_TOKEN` exportiert (02:135), dafür ist die Maske auf `ACCESS_TOKEN` gültig.
 - Meldet Datei/Zeile und schlägt fehl (Exit 1).
@@ -123,6 +123,8 @@ sind im Konzept dokumentiert; der Guard deckt die heutigen Muster vollständig a
   wird die Variablen-Maske.
 - Indirekte Wege (`env:`-Block, Datei-Write, `GITHUB_OUTPUT`) sind nicht abgedeckt;
   dafuer gilt die Agenten-Regel und das Review.
+- Eine Inline-Kommentar-Maske (`echo … # ::add-mask::${TOKEN}`) kann als Maske
+  zaehlen; als bekanntes Limit dokumentiert (Follow-up).
 
 Einbindung in `.github/workflows/ci.yml` als Step „Workflow-Secret-Hygiene“.
 Damit kann die Lücke nicht zurückkommen.
