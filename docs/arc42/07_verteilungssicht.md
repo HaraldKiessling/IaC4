@@ -15,7 +15,7 @@
     ├── Container: code-server  → Port 8443 (via Traefik)
     ├── Container: openclaw-oc1 → Port 18789 (localhost-only, TS-Serve-TLS) – Default-Gateway
     ├── Container: openclaw-oc2 → Port 18790 (localhost-only, TS-Serve-TLS) – DevOps (4 Agents)
-    └── Container: openclaw-oc3 → Port 18791 (aktiv, Best-Practice-Referenz)
+    └── Container: openclaw-oc3 → Port 18791 (Testphase 2026-12: aus; vorher Best-Practice-Referenz)
 ```
 
 ## Netzwerk-Security (nach SSH-Transition)

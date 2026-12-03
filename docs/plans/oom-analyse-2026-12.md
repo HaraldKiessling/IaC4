@@ -14,7 +14,7 @@
 | 2026-11-28 08:34–08:44 | prod-Diagnose: SSH-Timeouts auf allen Kommandos | `diag-oc-state` 46126486753/46126860126/46127206182 |
 | 2026-12-01 09:42 | letzter erfolgreicher `openclaw`-Deploy auf prod | Run 46619146292 |
 | 2026-12-01 20:42 | **letzter Tailscale-Kontakt von vps-prod** | Devices-API |
-| 2026-12-02 17:23–17:27 | OC1/OC2/OC3 auf prod einzeln gestoppt/gestartet (`all` schlaegt fehl) | `oc-power`-Runs |
+| 2026-12-02 17:23–17:27 | `oc-power` stop/start fuer prod oc1/oc2/oc3 meldet `success`, aber die SSH-Kommandos liefen in Timeout (`\|\| true`) → No-Op; nur die `all`-Runs sind rot | Runs 46933258618 … 46933383261 |
 | 2026-12-03 00:17 | Rescue-Diagnose: alle SSH-Kommandos Timeout | Run 47001929927 |
 | 2026-12-03 00:33 | Rescue-Diagnose prod: rot, `lastSeen` 27,8 h alt | Run 47004249045 |
 | 2026-12-03 06:32 | DEV: oc3/oc4 gestoppt, danach Platzhalter bereinigt | Runs 47050293337, 47051796709 |
@@ -73,8 +73,9 @@
 
 ### P1 – Testphase (umgesetzt, DEV)
 
-- oc3/oc4/Ollama aus. Ergebnis DEV: ~1,9 GiB RAM und ~1,1 GiB Swap frei.
-- PROD: nach Reboot `playbook=openclaw` (oc3) + `07 mode=stabilize also_stop=ollama`.
+- oc3/oc4/Ollama aus. Ergebnis DEV: ~1,9 GiB RAM und ~1,1 GiB Swap frei (gegenueber 00:30).
+- PROD: nach Reboot `playbook=services` (Ollama) und `playbook=openclaw` (oc3).
+  `07-prod-rescue` ist nach Merge von #207 eine Alternative.
 
 ### P2 – Limits und Heap-Caps (empfohlen, naechster PR)
 
@@ -83,7 +84,7 @@
 - Ollama: `KEEP_ALIVE=5m`, `NUM_PARALLEL=1`, `MAX_LOADED_MODELS=1`.
 - Werte als `group_vars`-Variablen, damit pro Target anpassbar.
 
-### P3 – Monitoring/Alerting (T-003)
+### P3 – Monitoring/Alerting (T-010, OOM/RAM; T-003 allgemein)
 
 - Alarm bei `MemAvailable < 1 GiB`, Swap > 80 %, OOM-Zaehler > 0, `lastSeen` > 15 min.
 - Der Rescue-Workflow `07` liefert die Evidenz; ein Cron-Job kann ihn taeglich

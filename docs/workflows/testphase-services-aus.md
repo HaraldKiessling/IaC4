@@ -47,9 +47,17 @@ Cleanup-Task laeuft unabhaengig vom Instanz-Filter und stoppt oc3/oc4.
 PROD (nur Owner, nach Reboot und Tailscale-Rueckkehr):
 
 ```bash
+# 1) Ollama stoppen (Rolle ist per ollama_enabled=false gated; qdrant/code-server
+#    bleiben unveraendert, wenn ihre Config gleich ist)
+gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
+  -f target=prod -f playbook=services
+
+# 2) oc3 stoppen (Cleanup im OpenClaw-Role)
 gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
   -f target=prod -f playbook=openclaw -f instance=all
 ```
+
+Reihenfolge `services` → `openclaw`: `playbook=openclaw` allein fasst Ollama nicht an.
 
 ## Verifizieren
 
@@ -60,8 +68,11 @@ sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}'
 sudo docker ps -a --filter name=^ollama$
 ```
 
-Erwartung: `openclaw-oc3` und `openclaw-oc4` sind `Exited`, `openclaw-oc1`/`oc2`
-laufen, `ollama` ist `Exited` (auf dev gar nicht vorhanden).
+Erwartung je Target:
+
+- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3`/`oc4` nicht vorhanden; `ollama` nicht vorhanden.
+- **PROD:** `openclaw-oc1`/`oc2` laufen; `openclaw-oc3` `Exited`; `ollama` `Exited`;
+  `oc4` nicht vorhanden (der defensive Eintrag ist ein No-op).
 
 ## Rueckweg
 

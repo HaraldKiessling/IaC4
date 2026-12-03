@@ -105,6 +105,15 @@
                                                 | selectattr('enabled') | map(attribute='name') | list))
                else []) }}
 
+- name: "Filter auf deaktivierte/unbekannte Instanz ablehnen (fail-closed)"
+  ansible.builtin.assert:
+    that:
+      - openclaw_instance_filter == 'all' or (openclaw_expected_instances | length > 0)
+    fail_msg: >-
+      Instanz '{{ openclaw_instance_filter }}' ist nicht enabled oder unbekannt.
+      Deploy abgebrochen, damit ein Filter nicht still als No-Op durchlaeuft.
+    success_msg: "Filter '{{ openclaw_instance_filter }}' ist gueltig."
+
 - name: "Aggregat-Assert – ALLE Instanzen bearbeitet, keine ungesund (fail-closed)"
   ansible.builtin.assert:
     that:
