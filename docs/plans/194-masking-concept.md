@@ -12,7 +12,7 @@
 - Das in den Logs sichtbare `TS_TOKEN` ist ein **OAuth-Access-Token** aus dem
   Client-Credentials-Flow. Tailscale-Doku [V]: Es läuft **nach 1 Stunde** ab
   (<https://tailscale.com/docs/features/oauth-clients>, Abschnitt „Limitations“).
-- Die Leaks stammen aus Runs bis 2026-12-03 07:37 UTC; alle diese Tokens sind
+- Die Leaks stammen aus Runs bis 2026-12-03 **07:41 UTC** (Run `47059973078`, diag oc-state dev/oc3); alle diese Tokens sind
   **längst abgelaufen**.
 - Der **OAuth-Client selbst** (ID/Secret) ist **nicht** geleakt; er ist gültig
   (Preflight 2026-12-03: `oauth_v1_http=200`).
@@ -52,27 +52,39 @@ maskiert** (Workflow 02), **8 nicht**:
 `GITHUB_ENV` wird – anders als `secrets.*` – **nicht automatisch maskiert**.
 `::add-mask::` wirkt nur, wenn es **vor** dem Export läuft.
 
-**Bereits korrekt (zur Abgrenzung):** `04-service-deploy.yml:156/454`,
-`02-tailscale-bootstrap.yml:135/383`, `diagnose-serve.yml:97`.
+**Bereits korrekt (zur Abgrenzung):**
+- Exporte mit Maske: `02-tailscale-bootstrap.yml:135/383`.
+- Mint+Maske **ohne** `GITHUB_ENV`-Export: `04-service-deploy.yml:156/454`, `diagnose-serve.yml:97`.
+- Empirischer Beleg: Run `46071991430` (Workflow 02) zeigt in den Folgesteps `TS_TOKEN: ***`;
+  Gegenprobe Run `38069410630` zeigt `TS_TOKEN: tskey-token-…` im Klartext.
 
 ---
 
 ## 3. Lösung
 
-### 3.1 Empfohlener Minimal-Fix (8 Zeilen)
+### 3.1 Empfohlener Minimal-Fix (8 Exporte)
 
-Vor jedem der 8 Exporte eine Maskierung einfügen:
+Vor jedem der 8 Exporte eine Maskierung einfügen, mit Null-/Fehler-Guard:
 
 ```diff
   TS_TOKEN=$(curl -s --max-time 30 --data-urlencode "client_id=$TS_CLIENT_ID" \
     --data-urlencode "client_secret=$TS_CLIENT_SECRET" \
     "https://api.tailscale.com/api/v2/oauth/token" | jq -r '.access_token')
++ [ -n "$TS_TOKEN" ] && [ "$TS_TOKEN" != "null" ] || { echo "::error::kein TS-Token"; exit 1; }
 + echo "::add-mask::${TS_TOKEN}"
   echo "TS_TOKEN=${TS_TOKEN}" >> "$GITHUB_ENV"
 ```
 
 Damit ersetzt GitHub den Wert in allen folgenden Logzeilen durch `***`.
 Der `env:`-Block der Folgesteps zeigt `TS_TOKEN: ***`.
+
+**Zusätzlich zwei Mint-Stellen ohne Export** (kein heutiger Leak, aber Defense in Depth;
+kein `set -x`, `curl -s`):
+
+| Workflow | Zeile | Aktion |
+| --- | --- | --- |
+| `05-device-remove.yml` | 78 | `echo "::add-mask::${TS_TOKEN}"` direkt nach dem Mint |
+| `05-device-approve.yml` | 303 | dito |
 
 **Warum nicht mehr?** Der Fix ist minimal, lokal, ohne Verhaltensänderung und
 ohne Credential-Rotation. Er entspricht exakt dem Vorschlag aus #194.
@@ -90,9 +102,17 @@ erforderlich**, um #194 zu schließen. Empfehlung: separat, nach dem Minimal-Fix
 ### 3.3 Regressionsschutz (CI-Guard)
 
 Neues Skript `scripts/validate-workflows.py`:
-- scannt alle `.github/workflows/*.yml` nach `echo "TS_TOKEN=.*GITHUB_ENV`,
-- prüft, ob im selben `run:`-Block **vor** der Zeile ein `::add-mask::` steht,
-- Exit 1 mit Datei/Zeile bei Verstoß.
+
+- Scannt alle `.github/workflows/*.yml` nach Schreibzugriffen auf `$GITHUB_ENV`
+  für `TS_TOKEN` **oder** `ACCESS_TOKEN` (`echo`, `printf`, Heredoc).
+- Verlangt im selben `run:`-Block **vor** der Zeile ein `::add-mask::` für
+  **denselben Variablennamen**; einzige erlaubte Ausnahme: `ACCESS_TOKEN` wird
+  als `TS_TOKEN` exportiert (02:135), dafür ist die Maske auf `ACCESS_TOKEN` gültig.
+- Meldet Datei/Zeile und schlägt fehl (Exit 1).
+
+**Bewusst nicht im Guard:** `$GITHUB_OUTPUT` (kein Env-Block-Leak, aber Maskierung
+bleibt empfehlenswert) und dynamisch zusammengesetzte Variablennamen. Diese Fälle
+sind im Konzept dokumentiert; der Guard deckt die heutigen Muster vollständig ab.
 
 Einbindung in `.github/workflows/ci.yml` als Step „Workflow-Secret-Hygiene“.
 Damit kann die Lücke nicht zurückkommen.
@@ -110,8 +130,8 @@ Damit kann die Lücke nicht zurückkommen.
 ## 4. Umsetzungsschritte
 
 1. Branch `session-194/mask-ts-token` von `main`.
-2. Acht Ein-Zeilen-Änderungen (Liste in §2) + ggf. Kommentar
-   `# #194: vor Export maskieren`.
+2. Acht Export-Fixes (Liste in §2) + zwei Mint-Masken (05-device-remove:78,
+   05-device-approve:303) + ggf. Kommentar `# #194: vor Export maskieren`.
 3. `scripts/validate-workflows.py` + CI-Step.
 4. Lokal: `yamllint`, `js-yaml`/`bash -n` der geänderten Blöcke, Guard-Lauf.
 5. PR mit 5W, Rollback, Testnachweis.
@@ -126,6 +146,7 @@ Damit kann die Lücke nicht zurückkommen.
 ## 5. Test- und Abnahmekriterien
 
 - [ ] Alle 8 Stellen haben `::add-mask::` vor dem Export.
+- [ ] `05-device-remove.yml:78` und `05-device-approve.yml:303` sind maskiert.
 - [ ] `scripts/validate-workflows.py` findet 0 Verstöße auf `main`.
 - [ ] CI grün.
 - [ ] Canary `diag-oc-state` dev/oc1: Log enthält kein `tskey-`, Env zeigt `***`.
@@ -147,7 +168,7 @@ Damit kann die Lücke nicht zurückkommen.
 | Risiko | Wirkung | Gegenmaßnahme |
 | --- | --- | --- |
 | Maske zu spät | Wert erscheint im selben Step-Log | `::add-mask::` **direkt nach** dem Mint, vor jedem `echo`/Export |
-| Weitere Token-Variablen (`ACCESS_TOKEN`) | neuer Leak | Guard prüft auch `ACCESS_TOKEN`/`TOKEN=`-Exporte; 02:135 ist bereits maskiert |
+| Weitere Token-Variablen (`ACCESS_TOKEN`) | neuer Leak | Guard prüft `TS_TOKEN` und `ACCESS_TOKEN` bei `GITHUB_ENV`; 02:135 ist bereits maskiert |
 | Guard zu strikt | CI-Fehler bei legitimen Mustern | nur `TS_TOKEN`/`ACCESS_TOKEN` + `GITHUB_ENV` prüfen; Kommentare ignorieren |
 | Logs alter Runs | Tokens sichtbar, aber tot | keine Löschung nötig; 1-h-TTL dokumentiert |
 | Verwechslung mit #133 | unnötige Rotation | Scope in PR/Issue klar trennen |
@@ -162,6 +183,9 @@ Damit kann die Lücke nicht zurückkommen.
   separat.
 - **OAuth-Client V2 / V1-Fallback**: nur nötig, wenn eine echte Rotation gewünscht
   ist; nicht erforderlich für #194.
+- **`PRIVATE_KEY` in `00-generate-ssh-key.yml:53-55`**: gleiche Fehlerklasse
+  (unmaskierter Env-Export), aber deutlich sensitiver. **Follow-up-Issue** anlegen und
+  dort mit demselben Guard-Muster beheben; nicht Teil von #194.
 
 ---
 
@@ -176,3 +200,37 @@ Damit kann die Lücke nicht zurückkommen.
 - [V] GitHub Actions: Secrets und `GITHUB_TOKEN`-Grenzen:
   <https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions>
 - [I] Issue #194, Preflight 2026-12-03 (`oauth_v1_http=200`, `api_key_http=401`).
+
+---
+
+## 10. Unabhängiges Review
+
+**Verdict:** **APPROVE** (keine Blocker), Reviewer ≠ Autor, 2026-12-03.
+Geprüft gegen Issue #194, `main`-Workflows und Run-Logs; read-only.
+
+**Verifiziert:**
+- 8 unmaskierte Exporte bestätigt; `02:135/383` nachweislich maskiert
+  (`02:134` maske `ACCESS_TOKEN`, `135` exportiert genau diesen Wert).
+- Keine weiteren `ACCESS_TOKEN`/`TOKEN=`-Exporte nach `GITHUB_ENV`.
+- Minimal-Fix empirisch belegt: Run `46071991430` zeigt `TS_TOKEN: ***` in den
+  Folgesteps; Gegenprobe Run `38069410630` zeigt den Klartext-Leak.
+- Kein Rotationsbedarf: 1-h-TTL, letzter Leak `47059973078` (07:41 UTC),
+  seither kein gültiges geleaktes Token; OAuth-Client/Secret nicht in Logs.
+- Scope-Trennung #133/`GH_TOKEN` korrekt.
+- Guard erzeugt auf dem aktuellen Baum keine False Positives.
+
+**Eingearbeitete Befunde:**
+1. Letzter Leak-Zeitpunkt auf **07:41 UTC** (`47059973078`) korrigiert.
+2. Guard-Scope vereinheitlicht: `TS_TOKEN` **und** `ACCESS_TOKEN` bei `GITHUB_ENV`.
+3. Guard verlangt Maske für **denselben Variablennamen**; Ausnahme
+   `ACCESS_TOKEN→TS_TOKEN` (02:135) dokumentiert.
+4. Zwei weitere Mint-Stellen (`05-device-remove:78`, `05-device-approve:303`)
+   werden mitmaskiert (Defense in Depth; heute kein Leak).
+5. `PRIVATE_KEY` in `00-generate-ssh-key.yml:53-55` als separates
+   Follow-up-Issue aufgenommen (nicht #194).
+6. Nitpicks: „Bereits korrekt“ nach Export/Mint getrennt; Null-/`null`-Guard
+   vor `::add-mask::` ergänzt.
+
+**Review-Belege:** Run `46071991430` (`TS_TOKEN: ***`), Run `38069410630`
+(Klartext-Leak), Runs `47056889294/47057663410/47058442249/47059973078`
+(4 distinkte Token-Hashes, letzter Leak 07:41 UTC).
