@@ -193,8 +193,8 @@
     },
 
     // rule: shelly-read — SHELLY (nativ via LAN): tag:ia4 (BEIDE VPS) →
-    // die vier Shelly-IPs 192.168.0.26/.27/.63/.67 NUR auf :80 (lokale RPC-/HTTP-API).
-    // Geräte (Gen2): .26 Plus1_01, .27 Plus1_02, .63 Pro EM, .67 Pro 3EM.
+    // die zwei aktiven Shelly-IPs 192.168.0.26/.27 NUR auf :80 (lokale RPC-/HTTP-API).
+    // Geräte (Gen2): .26 Plus1_01, .27 Plus1_02. (.63/.67 am 2026-12-04 entfernt, Issue #162)
     // BEABSICHTIGT READ-ONLY: nur der lokale Lese-/Status-Port, KEINE Steuer-/Schreib-
     // Ports, KEINE Subnetz-Öffnung. Protokoll-Abgleich (Doku): Shelly Gen2 spricht RPC
     // über HTTP :80 (HA-Doku: Gen2 braucht keine Zusatzkonfiguration); CoAP/UDP :5683
@@ -207,7 +207,7 @@
     {
       "action": "accept",
       "src": ["tag:ia4"],
-      "dst": ["192.168.0.26:80", "192.168.0.27:80", "192.168.0.63:80", "192.168.0.67:80"],
+      "dst": ["192.168.0.26:80", "192.168.0.27:80"],
     },
   ],
 
