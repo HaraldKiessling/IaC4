@@ -21,8 +21,11 @@ GitHub-gehosteten Runnern.
 ## Ausrollen
 
 `04 – Service-Deploy` mit `target=dev`, `playbook=gh-runner`. Der Lauf holt mit
-`GH_TOKEN` ein Registrierungs-Token (1 h gueltig, maskiert) und gibt RAM, CPU
-und Plattenplatz von vps-dev aus.
+dem Secret `HA_RUNNER_TOKEN` ein Registrierungs-Token (1 h gueltig, maskiert)
+und gibt RAM, CPU und Plattenplatz von vps-dev aus. `HA_RUNNER_TOKEN` ist ein
+fine-grained Token nur fuer `home-assistant-agent` mit dem Recht
+„Administration: Read and write“. Das bisherige `GH_TOKEN` war ungueltig
+(HTTP 401, Lauf 49007630676).
 
 ## Sicherheit
 

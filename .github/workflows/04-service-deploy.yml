@@ -370,7 +370,8 @@ jobs:
         env:
           # Nur fuer playbook=gh-runner (Issue #213): holt ein kurzlebiges
           # Registrierungs-Token (1 h) fuer den Runner des HA-Repos; step-lokal, maskiert.
-          GH_TOKEN: ${{ inputs.playbook == 'gh-runner' && secrets.GH_TOKEN || '' }}
+          # HA_RUNNER_TOKEN = fine-grained PAT, NUR home-assistant-agent, Administration rw.
+          GH_TOKEN: ${{ inputs.playbook == 'gh-runner' && secrets.HA_RUNNER_TOKEN || '' }}
         run: |
           case "${{ inputs.playbook }}" in
             docker-traefik) PB="03-docker-traefik.yml" ;;
@@ -381,9 +382,9 @@ jobs:
           esac
           if [ "${{ inputs.playbook }}" = "gh-runner" ]; then
             [ "${{ inputs.target }}" = "dev" ] || { echo "❌ gh-runner nur auf target=dev (vps-dev, Issue #213)"; exit 1; }
-            [ -n "${GH_TOKEN:-}" ] || { echo "❌ Secret GH_TOKEN fehlt"; exit 1; }
+            [ -n "${GH_TOKEN:-}" ] || { echo "❌ Secret HA_RUNNER_TOKEN fehlt"; exit 1; }
             REG=$(gh api -X POST repos/HaraldKiessling/home-assistant-agent/actions/runners/registration-token --jq .token) \
-              || { echo "❌ Registrierungs-Token nicht erhalten (GH_TOKEN braucht Admin-Recht am HA-Repo)"; exit 1; }
+              || { echo "❌ Registrierungs-Token nicht erhalten (HA_RUNNER_TOKEN braucht Administration rw am HA-Repo)"; exit 1; }
             [ -n "$REG" ] && [ "$REG" != "null" ] || { echo "❌ Registrierungs-Token leer"; exit 1; }
             echo "::add-mask::${REG}"
             export GH_RUNNER_REG_TOKEN="$REG"
