@@ -93,13 +93,16 @@
         group: "{{ gh_runner_user }}"
         mode: '0750'
 
+    # 0755 wie das Wurzelverzeichnis im Runner-Archiv: sonst setzt jedes
+    # Entpacken den Modus zurueck und der Lauf ist nicht idempotent. Schutz
+    # gibt das Home darueber (0750, nur Runner-User).
     - name: Runner-Verzeichnis
       ansible.builtin.file:
         path: "{{ gh_runner_dir }}"
         state: directory
         owner: "{{ gh_runner_user }}"
         group: "{{ gh_runner_user }}"
-        mode: '0750'
+        mode: '0755'
 
     - name: Runner-Archiv laden (gepinnt, sha256 geprueft)
       ansible.builtin.get_url:
