@@ -43,7 +43,8 @@ gh_runner_playwright_version: "1.63.0"
 gh_runner_node_version: "26.15.0"
 gh_runner_node_sha256: "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6"
 # root-eigen ausserhalb des Runner-Homes: Jobs koennen nicht aendern, was root ausfuehrt.
-gh_runner_node_dir: /opt/gh-runner-node
+# Ein Verzeichnis je Version: ein Versionswechsel mischt keine alten Dateien ein.
+gh_runner_node_dir: "/opt/gh-runner-node-{{ gh_runner_node_version }}"
 # Python-Pakete der HA-Ablaeufe in einer eigenen venv; sie steht im PATH des
 # Runners vorn, damit `pip install` in Jobs ohne Systemeingriff (PEP 668) geht.
 # Bewusst ungepinnt wie auf den GitHub-Runnern (dort holt jeder Job die aktuelle
