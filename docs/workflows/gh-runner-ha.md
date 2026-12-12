@@ -37,6 +37,23 @@ fine-grained Token nur fuer `home-assistant-agent` mit dem Recht
   `acl/tailscale-acl.hujson`, unveraendert).
 - Der Runner aktualisiert sich selbst; der sha256-Pin sichert die
   Erstinstallation.
+- Ein Hook (`/opt/gh-runner/job-aufraeumen.sh`) loescht vor und nach jedem
+  Job `~/.ssh` des Runner-Users, damit Schluessel aus einem Job nicht
+  liegenbleiben. Jobs laufen nacheinander (ein Runner), sie teilen sich
+  `~/.ssh` also nie gleichzeitig.
+
+## Werkzeuge
+
+Der Runner-User hat kein sudo. Was die HA-Ablaeufe sonst per `apt-get` holen
+(ansible, mosquitto-clients, jq, rsync, python3-yaml), installiert die Rolle
+vorab. Python-Pakete (pyyaml, ruamel.yaml, jinja2, websockets) liegen in der
+venv `/opt/gh-runner/venv`, die im PATH des Runners vorn steht; `pip install`
+in einem Job landet dort. Die HA-Ablaeufe ueberspringen ihre
+`sudo apt-get`-Schritte auf dem eigenen Runner (sonst scheitern sie am fehlenden
+sudo, auch wenn das Paket schon da ist).
+
+Aendert ein Deploy `.env` oder `.path`, startet der Runner neu und bricht einen
+gerade laufenden HA-Job ab. Deshalb nur ausrollen, wenn kein HA-Job laeuft.
 
 ## Rueckbau
 

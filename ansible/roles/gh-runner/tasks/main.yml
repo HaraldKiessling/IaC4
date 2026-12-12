@@ -139,6 +139,27 @@
         chdir: "{{ gh_runner_dir }}"
       changed_when: false
 
+    - name: Python-venv fuer die Ablaeufe
+      ansible.builtin.pip:
+        name: "{{ gh_runner_pip_packages }}"
+        virtualenv: "{{ gh_runner_venv }}"
+        virtualenv_command: python3 -m venv
+      become: true
+      become_user: "{{ gh_runner_user }}"
+
+    - name: Aufraeum-Hook (Zugangsdaten vor/nach jedem Job loeschen)
+      ansible.builtin.copy:
+        dest: "{{ gh_runner_hook }}"
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0750'
+        content: |
+          #!/bin/sh
+          # Von IaC4 verwaltet (Rolle gh-runner). Jobs legen SSH-Schluessel und
+          # -Config in ~/.ssh ab; der Runner ist dauerhaft, also hier loeschen.
+          rm -rf "${HOME:?}/.ssh"
+          exit 0
+
     - name: Ist der Runner schon angemeldet?
       ansible.builtin.stat:
         path: "{{ gh_runner_dir }}/.runner"
@@ -173,6 +194,31 @@
       when: not _gh_runner_registered.stat.exists
       changed_when: true
 
+    # Nach config.sh: dessen env.sh schreibt .path/.env beim Anmelden neu.
+    - name: Runner-Umgebung (Hook, Sprache)
+      ansible.builtin.lineinfile:
+        path: "{{ gh_runner_dir }}/.env"
+        line: "{{ item.key }}={{ item.value }}"
+        regexp: "^{{ item.key }}="
+        create: true
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0640'
+      loop:
+        - {key: ACTIONS_RUNNER_HOOK_JOB_STARTED, value: "{{ gh_runner_hook }}"}
+        - {key: ACTIONS_RUNNER_HOOK_JOB_COMPLETED, value: "{{ gh_runner_hook }}"}
+        - {key: LANG, value: C.UTF-8}
+      notify: Runner neu starten
+
+    - name: Runner-PATH mit venv vorn
+      ansible.builtin.copy:
+        dest: "{{ gh_runner_dir }}/.path"
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0640'
+        content: "{{ gh_runner_venv }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
+      notify: Runner neu starten
+
     - name: Dienst installieren
       ansible.builtin.command:
         argv: ["./svc.sh", "install", "{{ gh_runner_user }}"]
@@ -193,6 +239,9 @@
         chdir: "{{ gh_runner_dir }}"
       when: _gh_runner_active.stdout != 'active'
       changed_when: true
+
+    - name: Geaenderte Umgebung jetzt uebernehmen
+      ansible.builtin.meta: flush_handlers
 
     - name: Dienst-Status
       ansible.builtin.command:
