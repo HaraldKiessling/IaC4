@@ -24,7 +24,19 @@ GitHub-gehosteten Runnern.
 `GH_TOKEN` ein Registrierungs-Token (1 h gueltig, maskiert) und gibt RAM, CPU
 und Plattenplatz von vps-dev aus.
 
+## Sicherheit
+
+- Der Runner ist dauerhaft angemeldet, nicht pro Job neu. Job-Daten liegen in
+  `/opt/gh-runner` (nur fuer `ghrunner` lesbar).
+- Im HA-Repo muss „Run workflows from fork pull requests“ aus bleiben, und kein
+  Workflow mit `pull_request_target` darf `runs-on: self-hosted` nutzen.
+- Jobs erreichen, was vps-dev im Tailnet erreichen darf (ACL in
+  `acl/tailscale-acl.hujson`, unveraendert).
+- Der Runner aktualisiert sich selbst; der sha256-Pin sichert die
+  Erstinstallation.
+
 ## Rueckbau
 
-Playbook mit `-e gh_runner_state=absent`: Dienst entfernen, Verzeichnis
-loeschen. GitHub entfernt den offline Runner nach 14 Tagen selbst.
+`04 – Service-Deploy` mit `playbook=gh-runner`, `gh_runner_state=absent`:
+Dienst und User entfernen, Verzeichnis loeschen. GitHub entfernt den offline
+Runner nach 14 Tagen selbst.

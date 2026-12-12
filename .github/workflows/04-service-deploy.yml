@@ -35,6 +35,14 @@ on:
           - services
           - openclaw
           - gh-runner
+      gh_runner_state:
+        description: 'Nur playbook=gh-runner: present = einrichten | absent = Rueckbau (Issue #213)'
+        required: false
+        default: 'present'
+        type: choice
+        options:
+          - present
+          - absent
       instance:
         description: 'OpenClaw-Instanz (nur playbook=openclaw): all | oc1 | oc2 | oc3'
         required: false
@@ -376,8 +384,10 @@ jobs:
             [ -n "${GH_TOKEN:-}" ] || { echo "❌ Secret GH_TOKEN fehlt"; exit 1; }
             REG=$(gh api -X POST repos/HaraldKiessling/home-assistant-agent/actions/runners/registration-token --jq .token) \
               || { echo "❌ Registrierungs-Token nicht erhalten (GH_TOKEN braucht Admin-Recht am HA-Repo)"; exit 1; }
+            [ -n "$REG" ] && [ "$REG" != "null" ] || { echo "❌ Registrierungs-Token leer"; exit 1; }
             echo "::add-mask::${REG}"
             export GH_RUNNER_REG_TOKEN="$REG"
+            unset GH_TOKEN   # Admin-PAT nicht an ansible vererben
             echo "✅ Registrierungs-Token erhalten (maskiert, 1 h gueltig)"
           fi
           echo "▶️  Playbook: $PB (target: ${{ inputs.target }})"
@@ -393,7 +403,7 @@ jobs:
             echo "⚠️  CLEAN-Modus aktiv: Persistenz-State wird gelöscht (target: ${{ inputs.target }})."
           fi
 
-          ansible-playbook "playbooks/$PB" -i /tmp/inventory -e openclaw_instance_filter=${{ inputs.instance }}${{ inputs.playbook == 'openclaw' && inputs.skip_bootstrap == 'true' && ' -e skip_bootstrap=true' || '' }}${{ inputs.playbook == 'openclaw' && inputs.clean == 'true' && ' -e openclaw_clean=true' || '' }}
+          ansible-playbook "playbooks/$PB" -i /tmp/inventory -e gh_runner_state=${{ inputs.gh_runner_state }} -e openclaw_instance_filter=${{ inputs.instance }}${{ inputs.playbook == 'openclaw' && inputs.skip_bootstrap == 'true' && ' -e skip_bootstrap=true' || '' }}${{ inputs.playbook == 'openclaw' && inputs.clean == 'true' && ' -e openclaw_clean=true' || '' }}
 
       - name: Post-Deploy Check (SSH via Tailscale)
         run: |

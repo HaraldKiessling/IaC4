@@ -28,12 +28,38 @@
 - name: Rueckbau
   when: gh_runner_state == 'absent'
   block:
-    - name: Dienst stoppen und entfernen
+    - name: Runner-Skripte vorhanden?
+      ansible.builtin.stat:
+        path: "{{ gh_runner_dir }}/svc.sh"
+      register: _gh_runner_svc
+
+    - name: Dienst entfernen (svc.sh)
       ansible.builtin.command:
         argv: ["./svc.sh", "uninstall"]
         chdir: "{{ gh_runner_dir }}"
-      when: _gh_runner_unit.matched > 0
+      when: _gh_runner_unit.matched > 0 and _gh_runner_svc.stat.exists
       changed_when: true
+
+    - name: Dienst stoppen (ohne Runner-Skripte)
+      ansible.builtin.systemd:
+        name: "{{ item.path | basename }}"
+        state: stopped
+        enabled: false
+      loop: "{{ _gh_runner_unit.files }}"
+      when: not _gh_runner_svc.stat.exists
+      failed_when: false
+
+    - name: Dienstdatei entfernen (ohne Runner-Skripte)
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ _gh_runner_unit.files }}"
+      when: not _gh_runner_svc.stat.exists
+
+    - name: Runner-User entfernen
+      ansible.builtin.user:
+        name: "{{ gh_runner_user }}"
+        state: absent
 
     - name: Runner-Verzeichnis entfernen
       ansible.builtin.file:
@@ -59,6 +85,14 @@
         create_home: true
         shell: /bin/bash
 
+    - name: Home nur fuer den Runner-User lesbar (Job-Daten, Zugangsdaten je Lauf)
+      ansible.builtin.file:
+        path: "{{ gh_runner_home }}"
+        state: directory
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0750'
+
     - name: Runner-Verzeichnis
       ansible.builtin.file:
         path: "{{ gh_runner_dir }}"
@@ -82,7 +116,19 @@
         remote_src: true
         owner: "{{ gh_runner_user }}"
         group: "{{ gh_runner_user }}"
-        creates: "{{ gh_runner_dir }}/config.sh"
+        creates: "{{ gh_runner_dir }}/.installiert-{{ gh_runner_version }}"
+
+    # Marker je Version: eine neue gh_runner_version wird neu entpackt. Danach
+    # aktualisiert sich der Runner selbst (GitHub verlangt aktuelle Runner);
+    # der sha256-Pin sichert nur die Erstinstallation.
+    - name: Versions-Marker
+      ansible.builtin.file:
+        path: "{{ gh_runner_dir }}/.installiert-{{ gh_runner_version }}"
+        state: touch
+        owner: "{{ gh_runner_user }}"
+        mode: '0640'
+        modification_time: preserve
+        access_time: preserve
 
     - name: Laufzeit-Abhaengigkeiten des Runners
       ansible.builtin.command:
@@ -131,12 +177,19 @@
       when: _gh_runner_unit.matched == 0
       changed_when: true
 
+    - name: Laeuft der Dienst schon?
+      ansible.builtin.command:
+        argv: ["sh", "-c", "systemctl is-active 'actions.runner.*.{{ gh_runner_name }}.service'"]
+      register: _gh_runner_active
+      changed_when: false
+      failed_when: false
+
     - name: Dienst starten
       ansible.builtin.command:
         argv: ["./svc.sh", "start"]
         chdir: "{{ gh_runner_dir }}"
-      register: _gh_runner_start
-      changed_when: "'active (running)' not in _gh_runner_start.stdout"
+      when: _gh_runner_active.stdout != 'active'
+      changed_when: true
 
     - name: Dienst-Status
       ansible.builtin.command:
