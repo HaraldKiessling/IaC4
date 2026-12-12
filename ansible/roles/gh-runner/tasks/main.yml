@@ -139,11 +139,13 @@
         chdir: "{{ gh_runner_dir }}"
       changed_when: false
 
+    # Bewusste Abwaegung: npx fuehrt Registry-Code als root aus, aber exakt
+    # gepinnt, einmal je Version und nur auf vps-dev. Eine statische apt-Liste
+    # muesste bei jedem Pin-Wechsel von Hand nachgezogen werden.
     - name: Systembibliotheken fuer Playwright-Chromium (als root, einmal je Version)
       ansible.builtin.command:
         argv: ["npx", "--yes", "playwright@{{ gh_runner_playwright_version }}", "install-deps", "chromium"]
         creates: "/var/lib/gh-runner-playwright-deps-{{ gh_runner_playwright_version }}"
-      register: _gh_runner_pw
 
     - name: Marker Playwright-Systembibliotheken
       ansible.builtin.file:
