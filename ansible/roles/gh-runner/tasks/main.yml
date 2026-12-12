@@ -139,6 +139,20 @@
         chdir: "{{ gh_runner_dir }}"
       changed_when: false
 
+    - name: Systembibliotheken fuer Playwright-Chromium (als root, einmal je Version)
+      ansible.builtin.command:
+        argv: ["npx", "--yes", "playwright@{{ gh_runner_playwright_version }}", "install-deps", "chromium"]
+        creates: "/var/lib/gh-runner-playwright-deps-{{ gh_runner_playwright_version }}"
+      register: _gh_runner_pw
+
+    - name: Marker Playwright-Systembibliotheken
+      ansible.builtin.file:
+        path: "/var/lib/gh-runner-playwright-deps-{{ gh_runner_playwright_version }}"
+        state: touch
+        mode: '0644'
+        modification_time: preserve
+        access_time: preserve
+
     - name: Python-venv fuer die Ablaeufe
       ansible.builtin.pip:
         name: "{{ gh_runner_pip_packages }}"

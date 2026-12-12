@@ -45,8 +45,9 @@ fine-grained Token nur fuer `home-assistant-agent` mit dem Recht
 ## Werkzeuge
 
 Der Runner-User hat kein sudo. Was die HA-Ablaeufe sonst per `apt-get` holen
-(ansible, mosquitto-clients, jq, rsync, python3-yaml), installiert die Rolle
-vorab. Python-Pakete (pyyaml, ruamel.yaml, jinja2, websockets) liegen in der
+(ansible, mosquitto-clients, jq, rsync, python3-yaml, gh, nodejs) und die
+Systembibliotheken fuer Playwright-Chromium (Screenshots), installiert die
+Rolle vorab. Python-Pakete (pyyaml, ruamel.yaml, jinja2, websockets) liegen in der
 venv `/opt/gh-runner/venv`, die im PATH des Runners vorn steht; `pip install`
 in einem Job landet dort. Die HA-Ablaeufe ueberspringen ihre
 `sudo apt-get`-Schritte auf dem eigenen Runner (sonst scheitern sie am fehlenden
