@@ -34,6 +34,7 @@ on:
           - docker-traefik
           - services
           - openclaw
+          - gh-runner
       instance:
         description: 'OpenClaw-Instanz (nur playbook=openclaw): all | oc1 | oc2 | oc3'
         required: false
@@ -358,13 +359,27 @@ jobs:
 
       - name: Service-Playbook ausführen (${{ inputs.playbook }})
         working-directory: ansible
+        env:
+          # Nur fuer playbook=gh-runner (Issue #213): holt ein kurzlebiges
+          # Registrierungs-Token (1 h) fuer den Runner des HA-Repos; step-lokal, maskiert.
+          GH_TOKEN: ${{ inputs.playbook == 'gh-runner' && secrets.GH_TOKEN || '' }}
         run: |
           case "${{ inputs.playbook }}" in
             docker-traefik) PB="03-docker-traefik.yml" ;;
             services)       PB="04-services.yml" ;;
             openclaw) PB="05-openclaw.yml" ;;
+            gh-runner) PB="06-gh-runner.yml" ;;
           *) echo "❌ Unbekanntes Playbook"; exit 1 ;;
           esac
+          if [ "${{ inputs.playbook }}" = "gh-runner" ]; then
+            [ "${{ inputs.target }}" = "dev" ] || { echo "❌ gh-runner nur auf target=dev (vps-dev, Issue #213)"; exit 1; }
+            [ -n "${GH_TOKEN:-}" ] || { echo "❌ Secret GH_TOKEN fehlt"; exit 1; }
+            REG=$(gh api -X POST repos/HaraldKiessling/home-assistant-agent/actions/runners/registration-token --jq .token) \
+              || { echo "❌ Registrierungs-Token nicht erhalten (GH_TOKEN braucht Admin-Recht am HA-Repo)"; exit 1; }
+            echo "::add-mask::${REG}"
+            export GH_RUNNER_REG_TOKEN="$REG"
+            echo "✅ Registrierungs-Token erhalten (maskiert, 1 h gueltig)"
+          fi
           echo "▶️  Playbook: $PB (target: ${{ inputs.target }})"
 
           # HUMAN-APPROVAL-Gate (Issue #78, Harald 2026-08-02): Clean auf PROD zulässig,

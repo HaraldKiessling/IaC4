@@ -1,0 +1,31 @@
+---
+# GitHub-Runner fuer HaraldKiessling/home-assistant-agent (Issue #213, Harald 2026-12-12).
+# Zweck: Stufen-Ablaeufe des HA-Repos (dev, ha3, Berichte) ohne GitHub-Minuten.
+# prod (ha1) bleibt auf GitHub-gehosteten Runnern (Harald F2).
+gh_runner_state: present            # present | absent (Rueckbau)
+gh_runner_allowed_hosts:
+  - vps-dev
+gh_runner_version: "2.339.0"
+# sha256 des Release-Archivs actions-runner-linux-x64-2.339.0.tar.gz, beim Anlegen
+# heruntergeladen und gehasht (2026-12-12).
+gh_runner_sha256: "f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599"
+gh_runner_user: ghrunner
+gh_runner_home: /opt/gh-runner
+gh_runner_dir: "{{ gh_runner_home }}/home-assistant-agent"
+gh_runner_repo_url: "https://github.com/HaraldKiessling/home-assistant-agent"
+gh_runner_name: "{{ inventory_hostname }}"
+gh_runner_labels: "heim,{{ inventory_hostname }}"
+# Kurzlebiges Registrierungs-Token (1 h), nur zur Laufzeit aus der Umgebung, nie im Repo.
+gh_runner_registration_token: "{{ lookup('env', 'GH_RUNNER_REG_TOKEN') }}"
+# Werkzeuge, die die HA-Ablaeufe auf dem Runner brauchen (ansible kommt per pip je Job).
+gh_runner_packages:
+  - acl                 # become_user auf den Runner-User braucht ACLs
+  - git
+  - curl
+  - jq
+  - rsync
+  - unzip
+  - openssh-client
+  - python3
+  - python3-pip
+  - python3-venv

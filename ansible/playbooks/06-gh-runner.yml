@@ -1,0 +1,7 @@
+---
+# GitHub-Runner fuer home-assistant-agent (Issue #213). Nur vps-dev (Assertion in der Rolle).
+- name: GitHub-Runner (home-assistant-agent)
+  hosts: vps
+  become: true
+  roles:
+    - gh-runner
