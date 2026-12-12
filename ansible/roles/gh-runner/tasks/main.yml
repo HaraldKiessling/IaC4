@@ -139,13 +139,48 @@
         chdir: "{{ gh_runner_dir }}"
       changed_when: false
 
+    - name: Node.js-Archiv laden (gepinnt, sha256 geprueft)
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/v{{ gh_runner_node_version }}/node-v{{ gh_runner_node_version }}-linux-x64.tar.xz"
+        dest: "/var/cache/node-v{{ gh_runner_node_version }}-linux-x64.tar.xz"
+        checksum: "sha256:{{ gh_runner_node_sha256 }}"
+        mode: '0644'
+
+    - name: Node.js-Verzeichnis
+      ansible.builtin.file:
+        path: "{{ gh_runner_node_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Node.js entpacken
+      ansible.builtin.unarchive:
+        src: "/var/cache/node-v{{ gh_runner_node_version }}-linux-x64.tar.xz"
+        dest: "{{ gh_runner_node_dir }}"
+        remote_src: true
+        extra_opts: ["--strip-components=1"]
+        owner: root
+        group: root
+        creates: "{{ gh_runner_node_dir }}/.installiert-{{ gh_runner_node_version }}"
+
+    - name: Node.js-Versions-Marker
+      ansible.builtin.file:
+        path: "{{ gh_runner_node_dir }}/.installiert-{{ gh_runner_node_version }}"
+        state: touch
+        mode: '0644'
+        modification_time: preserve
+        access_time: preserve
+
     # Bewusste Abwaegung: npx fuehrt Registry-Code als root aus, aber exakt
     # gepinnt, einmal je Version und nur auf vps-dev. Eine statische apt-Liste
     # muesste bei jedem Pin-Wechsel von Hand nachgezogen werden.
     - name: Systembibliotheken fuer Playwright-Chromium (als root, einmal je Version)
       ansible.builtin.command:
-        argv: ["npx", "--yes", "playwright@{{ gh_runner_playwright_version }}", "install-deps", "chromium"]
+        argv: ["{{ gh_runner_node_dir }}/bin/npx", "--yes", "playwright@{{ gh_runner_playwright_version }}", "install-deps", "chromium"]
         creates: "/var/lib/gh-runner-playwright-deps-{{ gh_runner_playwright_version }}"
+      environment:
+        PATH: "{{ gh_runner_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     - name: Marker Playwright-Systembibliotheken
       ansible.builtin.file:
@@ -232,7 +267,7 @@
         owner: "{{ gh_runner_user }}"
         group: "{{ gh_runner_user }}"
         mode: '0640'
-        content: "{{ gh_runner_venv }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
+        content: "{{ gh_runner_venv }}/bin:{{ gh_runner_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
       notify: Runner neu starten
 
     - name: Dienst installieren

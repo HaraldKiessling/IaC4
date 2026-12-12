@@ -45,7 +45,8 @@ fine-grained Token nur fuer `home-assistant-agent` mit dem Recht
 ## Werkzeuge
 
 Der Runner-User hat kein sudo. Was die HA-Ablaeufe sonst per `apt-get` holen
-(ansible, mosquitto-clients, jq, rsync, python3-yaml, gh, nodejs) und die
+(ansible, mosquitto-clients, jq, rsync, python3-yaml, gh), Node.js (offizielles
+Archiv, gepinnt, unter `/opt/gh-runner-node`, root-eigen) und die
 Systembibliotheken fuer Playwright-Chromium (Screenshots), installiert die
 Rolle vorab. Der Rueckbau laesst diese Pakete und den Marker
 `/var/lib/gh-runner-playwright-deps-*` bewusst stehen (harmlos). Python-Pakete (pyyaml, ruamel.yaml, jinja2, websockets) liegen in der
