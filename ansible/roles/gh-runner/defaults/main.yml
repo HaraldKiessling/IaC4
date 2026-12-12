@@ -1,0 +1,60 @@
+---
+# GitHub-Runner fuer HaraldKiessling/home-assistant-agent (Issue #213, Harald 2026-12-12).
+# Zweck: Stufen-Ablaeufe des HA-Repos (dev, ha3, Berichte) ohne GitHub-Minuten.
+# prod (ha1) bleibt auf GitHub-gehosteten Runnern (Harald F2).
+gh_runner_state: present            # present | absent (Rueckbau)
+gh_runner_allowed_hosts:
+  - vps-dev
+gh_runner_version: "2.339.0"
+# sha256 des Release-Archivs actions-runner-linux-x64-2.339.0.tar.gz, beim Anlegen
+# heruntergeladen und gehasht (2026-12-12).
+gh_runner_sha256: "f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599"
+gh_runner_user: ghrunner
+gh_runner_home: /opt/gh-runner
+gh_runner_dir: "{{ gh_runner_home }}/home-assistant-agent"
+gh_runner_repo_url: "https://github.com/HaraldKiessling/home-assistant-agent"
+gh_runner_name: "{{ inventory_hostname }}"
+gh_runner_labels: "heim,{{ inventory_hostname }}"
+# Kurzlebiges Registrierungs-Token (1 h), nur zur Laufzeit aus der Umgebung, nie im Repo.
+gh_runner_registration_token: "{{ lookup('env', 'GH_RUNNER_REG_TOKEN') }}"
+# Werkzeuge, die die HA-Ablaeufe auf dem Runner brauchen (vorab, der Runner-User hat kein sudo).
+gh_runner_packages:
+  - acl                 # become_user auf den Runner-User braucht ACLs
+  - git
+  - curl
+  - jq
+  - rsync
+  - unzip
+  - openssh-client
+  - python3
+  - python3-pip
+  - python3-venv
+  - python3-yaml
+  - ansible             # Ablaeufe mit Ansible (sonst sudo apt-get im Job, geht ohne sudo nicht)
+  - mosquitto-clients   # MQTT-Pruefungen der HA-Ablaeufe
+  - zsh
+  - gh                  # Berichte/Ledger schreiben per gh api (GITHUB_TOKEN des Jobs)
+  - xz-utils            # Node-Archiv entpacken
+# Playwright-Version wie im HA-Repo (14-ha-beweis-fingerprint.yml); deren
+# Systembibliotheken braucht Chromium, der Runner-User darf sie nicht installieren.
+gh_runner_playwright_version: "1.63.0"
+# Node.js fuer Playwright (braucht >= 20; Ubuntu 24.04 liefert 18). Offizielles
+# Archiv, sha256 aus nodejs.org/dist/v26.15.0/SHASUMS256.txt (2026-12-12).
+gh_runner_node_version: "26.15.0"
+gh_runner_node_sha256: "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6"
+# root-eigen ausserhalb des Runner-Homes: Jobs koennen nicht aendern, was root ausfuehrt.
+# Ein Verzeichnis je Version: ein Versionswechsel mischt keine alten Dateien ein.
+gh_runner_node_dir: "/opt/gh-runner-node-{{ gh_runner_node_version }}"
+# Python-Pakete der HA-Ablaeufe in einer eigenen venv; sie steht im PATH des
+# Runners vorn, damit `pip install` in Jobs ohne Systemeingriff (PEP 668) geht.
+# Bewusst ungepinnt wie auf den GitHub-Runnern (dort holt jeder Job die aktuelle
+# Version); websockets begrenzt wie im HA-Repo.
+gh_runner_venv: "{{ gh_runner_home }}/venv"
+gh_runner_pip_packages:
+  - pyyaml
+  - ruamel.yaml
+  - jinja2
+  - "websockets>=13,<18"
+# Vor und nach jedem Job: Zugangsdaten, die Jobs nach ~/.ssh schreiben, loeschen.
+# Der Runner ist dauerhaft; ohne das blieben Schluessel zwischen Jobs liegen.
+gh_runner_hook: "{{ gh_runner_home }}/job-aufraeumen.sh"

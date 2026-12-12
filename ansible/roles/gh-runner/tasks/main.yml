@@ -1,0 +1,303 @@
+---
+# GitHub-Runner (Issue #213). Bewusst KEIN sudo und KEINE docker-Gruppe fuer den
+# Runner-User: docker-Gruppe = root-gleich. Die HA-Ablaeufe erreichen ihre Ziele
+# ueber SSH (wie heute vom GitHub-Runner aus), nicht ueber lokale Rechte.
+
+- name: Nur auf freigegebenen Hosts
+  ansible.builtin.assert:
+    that: inventory_hostname in gh_runner_allowed_hosts
+    fail_msg: "gh-runner ist nur fuer {{ gh_runner_allowed_hosts }} freigegeben (Issue #213)"
+
+- name: Kapazitaet des Hosts (Nachweis fuer Vorschau-Instanzen)
+  ansible.builtin.command:
+    argv: ["sh", "-c", "nproc; free -m; df -h /"]
+  register: _gh_runner_capacity
+  changed_when: false
+
+- name: Kapazitaet ausgeben
+  ansible.builtin.debug:
+    var: _gh_runner_capacity.stdout_lines
+
+- name: Runner-Dienstdatei suchen
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    patterns: "actions.runner.*.{{ gh_runner_name }}.service"
+  register: _gh_runner_unit
+
+# --- Rueckbau ---------------------------------------------------------------
+- name: Rueckbau
+  when: gh_runner_state == 'absent'
+  block:
+    - name: Runner-Skripte vorhanden?
+      ansible.builtin.stat:
+        path: "{{ gh_runner_dir }}/svc.sh"
+      register: _gh_runner_svc
+
+    - name: Dienst entfernen (svc.sh)
+      ansible.builtin.command:
+        argv: ["./svc.sh", "uninstall"]
+        chdir: "{{ gh_runner_dir }}"
+      when: _gh_runner_unit.matched > 0 and _gh_runner_svc.stat.exists
+      changed_when: true
+
+    - name: Dienst stoppen (ohne Runner-Skripte)
+      ansible.builtin.systemd:
+        name: "{{ item.path | basename }}"
+        state: stopped
+        enabled: false
+      loop: "{{ _gh_runner_unit.files }}"
+      when: not _gh_runner_svc.stat.exists
+      failed_when: false
+
+    - name: Dienstdatei entfernen (ohne Runner-Skripte)
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ _gh_runner_unit.files }}"
+      when: not _gh_runner_svc.stat.exists
+
+    - name: Runner-User entfernen
+      ansible.builtin.user:
+        name: "{{ gh_runner_user }}"
+        state: absent
+
+    - name: Runner-Verzeichnis entfernen
+      ansible.builtin.file:
+        path: "{{ gh_runner_home }}"
+        state: absent
+
+# --- Einrichten -------------------------------------------------------------
+- name: Einrichten
+  when: gh_runner_state == 'present'
+  block:
+    - name: Pakete
+      ansible.builtin.apt:
+        name: "{{ gh_runner_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: System-User ohne sudo
+      ansible.builtin.user:
+        name: "{{ gh_runner_user }}"
+        system: true
+        home: "{{ gh_runner_home }}"
+        create_home: true
+        shell: /bin/bash
+
+    - name: Home nur fuer den Runner-User lesbar (Job-Daten, Zugangsdaten je Lauf)
+      ansible.builtin.file:
+        path: "{{ gh_runner_home }}"
+        state: directory
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0750'
+
+    # 0755 wie das Wurzelverzeichnis im Runner-Archiv: sonst setzt jedes
+    # Entpacken den Modus zurueck und der Lauf ist nicht idempotent. Schutz
+    # gibt das Home darueber (0750, nur Runner-User).
+    - name: Runner-Verzeichnis
+      ansible.builtin.file:
+        path: "{{ gh_runner_dir }}"
+        state: directory
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0755'
+
+    - name: Runner-Archiv laden (gepinnt, sha256 geprueft)
+      ansible.builtin.get_url:
+        url: "https://github.com/actions/runner/releases/download/v{{ gh_runner_version }}/actions-runner-linux-x64-{{ gh_runner_version }}.tar.gz"
+        dest: "{{ gh_runner_home }}/actions-runner-{{ gh_runner_version }}.tar.gz"
+        checksum: "sha256:{{ gh_runner_sha256 }}"
+        owner: "{{ gh_runner_user }}"
+        mode: '0640'
+
+    - name: Runner-Archiv entpacken
+      ansible.builtin.unarchive:
+        src: "{{ gh_runner_home }}/actions-runner-{{ gh_runner_version }}.tar.gz"
+        dest: "{{ gh_runner_dir }}"
+        remote_src: true
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        creates: "{{ gh_runner_dir }}/.installiert-{{ gh_runner_version }}"
+
+    # Marker je Version: eine neue gh_runner_version wird neu entpackt. Danach
+    # aktualisiert sich der Runner selbst (GitHub verlangt aktuelle Runner);
+    # der sha256-Pin sichert nur die Erstinstallation.
+    - name: Versions-Marker
+      ansible.builtin.file:
+        path: "{{ gh_runner_dir }}/.installiert-{{ gh_runner_version }}"
+        state: touch
+        owner: "{{ gh_runner_user }}"
+        mode: '0640'
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Laufzeit-Abhaengigkeiten des Runners
+      ansible.builtin.command:
+        argv: ["./bin/installdependencies.sh"]
+        chdir: "{{ gh_runner_dir }}"
+      changed_when: false
+
+    - name: Node.js-Archiv laden (gepinnt, sha256 geprueft)
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/v{{ gh_runner_node_version }}/node-v{{ gh_runner_node_version }}-linux-x64.tar.xz"
+        dest: "/var/cache/node-v{{ gh_runner_node_version }}-linux-x64.tar.xz"
+        checksum: "sha256:{{ gh_runner_node_sha256 }}"
+        mode: '0644'
+
+    - name: Node.js-Verzeichnis
+      ansible.builtin.file:
+        path: "{{ gh_runner_node_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Node.js entpacken
+      ansible.builtin.unarchive:
+        src: "/var/cache/node-v{{ gh_runner_node_version }}-linux-x64.tar.xz"
+        dest: "{{ gh_runner_node_dir }}"
+        remote_src: true
+        extra_opts: ["--strip-components=1"]
+        owner: root
+        group: root
+        creates: "{{ gh_runner_node_dir }}/.installiert-{{ gh_runner_node_version }}"
+
+    - name: Node.js-Versions-Marker
+      ansible.builtin.file:
+        path: "{{ gh_runner_node_dir }}/.installiert-{{ gh_runner_node_version }}"
+        state: touch
+        mode: '0644'
+        modification_time: preserve
+        access_time: preserve
+
+    # Bewusste Abwaegung: npx fuehrt Registry-Code als root aus, aber exakt
+    # gepinnt, einmal je Version und nur auf vps-dev. Eine statische apt-Liste
+    # muesste bei jedem Pin-Wechsel von Hand nachgezogen werden.
+    - name: Systembibliotheken fuer Playwright-Chromium (als root, einmal je Version)
+      ansible.builtin.command:
+        argv: ["{{ gh_runner_node_dir }}/bin/npx", "--yes", "playwright@{{ gh_runner_playwright_version }}", "install-deps", "chromium"]
+        creates: "/var/lib/gh-runner-playwright-deps-{{ gh_runner_playwright_version }}"
+      environment:
+        PATH: "{{ gh_runner_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+    - name: Marker Playwright-Systembibliotheken
+      ansible.builtin.file:
+        path: "/var/lib/gh-runner-playwright-deps-{{ gh_runner_playwright_version }}"
+        state: touch
+        mode: '0644'
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Python-venv fuer die Ablaeufe
+      ansible.builtin.pip:
+        name: "{{ gh_runner_pip_packages }}"
+        virtualenv: "{{ gh_runner_venv }}"
+        virtualenv_command: python3 -m venv
+      become: true
+      become_user: "{{ gh_runner_user }}"
+
+    - name: Aufraeum-Hook (Zugangsdaten vor/nach jedem Job loeschen)
+      ansible.builtin.copy:
+        dest: "{{ gh_runner_hook }}"
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0750'
+        content: |
+          #!/bin/sh
+          # Von IaC4 verwaltet (Rolle gh-runner). Jobs legen SSH-Schluessel und
+          # -Config in ~/.ssh ab; der Runner ist dauerhaft, also hier loeschen.
+          rm -rf "${HOME:?}/.ssh"
+          exit 0
+
+    - name: Ist der Runner schon angemeldet?
+      ansible.builtin.stat:
+        path: "{{ gh_runner_dir }}/.runner"
+      register: _gh_runner_registered
+
+    - name: Anmeldung braucht ein Registrierungs-Token
+      ansible.builtin.assert:
+        that: gh_runner_registration_token | length > 0
+        fail_msg: "GH_RUNNER_REG_TOKEN fehlt (Workflow holt es mit GH_TOKEN)"
+      when: not _gh_runner_registered.stat.exists
+
+    - name: Runner anmelden
+      ansible.builtin.command:
+        argv:
+          - ./config.sh
+          - --unattended
+          - --url
+          - "{{ gh_runner_repo_url }}"
+          - --token
+          - "{{ gh_runner_registration_token }}"
+          - --name
+          - "{{ gh_runner_name }}"
+          - --labels
+          - "{{ gh_runner_labels }}"
+          - --work
+          - _work
+          - --replace
+        chdir: "{{ gh_runner_dir }}"
+      become: true
+      become_user: "{{ gh_runner_user }}"
+      no_log: true
+      when: not _gh_runner_registered.stat.exists
+      changed_when: true
+
+    # Nach config.sh: dessen env.sh schreibt .path/.env beim Anmelden neu.
+    - name: Runner-Umgebung (Hook, Sprache)
+      ansible.builtin.lineinfile:
+        path: "{{ gh_runner_dir }}/.env"
+        line: "{{ item.key }}={{ item.value }}"
+        regexp: "^{{ item.key }}="
+        create: true
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0640'
+      loop:
+        - {key: ACTIONS_RUNNER_HOOK_JOB_STARTED, value: "{{ gh_runner_hook }}"}
+        - {key: ACTIONS_RUNNER_HOOK_JOB_COMPLETED, value: "{{ gh_runner_hook }}"}
+        - {key: LANG, value: C.UTF-8}
+      notify: Runner neu starten
+
+    - name: Runner-PATH mit venv vorn
+      ansible.builtin.copy:
+        dest: "{{ gh_runner_dir }}/.path"
+        owner: "{{ gh_runner_user }}"
+        group: "{{ gh_runner_user }}"
+        mode: '0640'
+        content: "{{ gh_runner_venv }}/bin:{{ gh_runner_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
+      notify: Runner neu starten
+
+    - name: Dienst installieren
+      ansible.builtin.command:
+        argv: ["./svc.sh", "install", "{{ gh_runner_user }}"]
+        chdir: "{{ gh_runner_dir }}"
+      when: _gh_runner_unit.matched == 0
+      changed_when: true
+
+    - name: Laeuft der Dienst schon?
+      ansible.builtin.command:
+        argv: ["sh", "-c", "systemctl is-active 'actions.runner.*.{{ gh_runner_name }}.service'"]
+      register: _gh_runner_active
+      changed_when: false
+      failed_when: false
+
+    - name: Dienst starten
+      ansible.builtin.command:
+        argv: ["./svc.sh", "start"]
+        chdir: "{{ gh_runner_dir }}"
+      when: _gh_runner_active.stdout != 'active'
+      changed_when: true
+
+    - name: Geaenderte Umgebung jetzt uebernehmen
+      ansible.builtin.meta: flush_handlers
+
+    - name: Dienst-Status
+      ansible.builtin.command:
+        argv: ["./svc.sh", "status"]
+        chdir: "{{ gh_runner_dir }}"
+      register: _gh_runner_status
+      changed_when: false
+      failed_when: "'active (running)' not in _gh_runner_status.stdout"

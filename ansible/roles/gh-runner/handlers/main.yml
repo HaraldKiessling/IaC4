@@ -1,0 +1,7 @@
+---
+# .env/.path liest der Runner nur beim Start.
+- name: Runner neu starten
+  ansible.builtin.command:
+    argv: ["sh", "-c", "./svc.sh stop && ./svc.sh start"]
+    chdir: "{{ gh_runner_dir }}"
+  changed_when: true
