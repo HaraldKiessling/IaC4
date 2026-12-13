@@ -9,6 +9,10 @@ gh_runner_version: "2.339.0"
 # sha256 des Release-Archivs actions-runner-linux-x64-2.339.0.tar.gz, beim Anlegen
 # heruntergeladen und gehasht (2026-12-12).
 gh_runner_sha256: "f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599"
+# Je Runner-Platz ein eigener User mit eigenem Home (eigenes ~/.ssh, eigene
+# venv, eigener Arbeitsordner) und eigenem /tmp (PrivateTmp): zwei Jobs
+# gleichzeitig stoeren sich nicht. Das Playbook 06 ruft die Rolle je Eintrag
+# seiner Liste gh_runner_instances auf und setzt user/home/name.
 gh_runner_user: ghrunner
 gh_runner_home: /opt/gh-runner
 gh_runner_dir: "{{ gh_runner_home }}/home-assistant-agent"

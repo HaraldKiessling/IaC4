@@ -1,12 +1,12 @@
 # GitHub-Runner fuer home-assistant-agent auf vps-dev
 
-Stand: 2026-12-12 · Issue #213
+Stand: 2026-12-13 · Issue #213, #215
 
 ## Zweck
 
 Das private Repo `HaraldKiessling/home-assistant-agent` hat in einer Woche rund
 100 EUR GitHub-Actions-Minuten verbraucht. Seine Stufen-Ablaeufe (dev, ha3,
-Berichte) laufen kuenftig auf einem eigenen Runner auf vps-dev. vps-dev ist
+Berichte) laufen auf eigenen Runnern auf vps-dev. vps-dev ist
 schon im Tailnet, der Tailscale-Aufbau je Job entfaellt. prod (ha1) bleibt auf
 GitHub-gehosteten Runnern.
 
@@ -14,8 +14,14 @@ GitHub-gehosteten Runnern.
 
 - Rolle `ansible/roles/gh-runner`, Playbook `06-gh-runner.yml`, nur auf vps-dev.
 - Offizieller `actions/runner`, Version und sha256 gepinnt.
-- System-User `ghrunner` ohne sudo und ohne docker-Gruppe, systemd-Dienst.
-- Labels: `self-hosted`, `heim`, `vps-dev`.
+- Zwei Runner-Plaetze, damit ein Ausrollen nicht hinter CI- oder Pruefjobs
+  wartet: `vps-dev` (User `ghrunner`, `/opt/gh-runner`) und `vps-dev-2`
+  (User `ghrunner2`, `/opt/gh-runner2`). Die Liste steht im Playbook
+  (`gh_runner_instances`).
+- Je Platz ein System-User ohne sudo und ohne docker-Gruppe, ein systemd-Dienst
+  mit eigenem `/tmp` (`PrivateTmp`, Drop-in `eigenes-tmp.conf`), eine eigene venv.
+- Gleiche Labels fuer beide: `self-hosted`, `heim`, `vps-dev`; GitHub verteilt
+  die Jobs.
 - Die Zugangsdaten der HA-Ablaeufe bleiben GitHub-Secrets und kommen je Lauf.
 
 ## Ausrollen
@@ -29,18 +35,18 @@ fine-grained Token nur fuer `home-assistant-agent` mit dem Recht
 
 ## Sicherheit
 
-- Der Runner ist dauerhaft angemeldet, nicht pro Job neu. Job-Daten liegen in
-  `/opt/gh-runner` (nur fuer `ghrunner` lesbar).
+- Die Runner sind dauerhaft angemeldet, nicht pro Job neu. Job-Daten liegen im
+  Home des jeweiligen Users (nur fuer ihn lesbar).
 - Im HA-Repo muss „Run workflows from fork pull requests“ aus bleiben, und kein
   Workflow mit `pull_request_target` darf `runs-on: self-hosted` nutzen.
 - Jobs erreichen, was vps-dev im Tailnet erreichen darf (ACL in
   `acl/tailscale-acl.hujson`, unveraendert).
 - Der Runner aktualisiert sich selbst; der sha256-Pin sichert die
   Erstinstallation.
-- Ein Hook (`/opt/gh-runner/job-aufraeumen.sh`) loescht vor und nach jedem
-  Job `~/.ssh` des Runner-Users, damit Schluessel aus einem Job nicht
-  liegenbleiben. Jobs laufen nacheinander (ein Runner), sie teilen sich
-  `~/.ssh` also nie gleichzeitig.
+- Ein Hook (`job-aufraeumen.sh` im Home) loescht vor und nach jedem Job
+  `~/.ssh` des Runner-Users, damit Schluessel aus einem Job nicht liegenbleiben.
+  Je Platz laufen Jobs nacheinander; zwei gleichzeitige Jobs haben getrennte
+  User, also getrennte `~/.ssh` und getrenntes `/tmp`.
 
 ## Werkzeuge
 
@@ -52,16 +58,16 @@ Rolle vorab. Der Rueckbau laesst bewusst stehen (harmlos): diese Pakete,
 den Marker `/var/lib/gh-runner-playwright-deps-*`, `/opt/gh-runner-node-*`, das
 Archiv `/var/cache/node-v*.tar.xz` und das apt-Node 18 aus dem ersten
 DEV-Lauf (vom PATH verdeckt). Python-Pakete (pyyaml, ruamel.yaml, jinja2, websockets) liegen in der
-venv `/opt/gh-runner/venv`, die im PATH des Runners vorn steht; `pip install`
+venv `venv` im Home des Runner-Users, die im PATH des Runners vorn steht; `pip install`
 in einem Job landet dort. Die HA-Ablaeufe ueberspringen ihre
 `sudo apt-get`-Schritte auf dem eigenen Runner (sonst scheitern sie am fehlenden
 sudo, auch wenn das Paket schon da ist).
 
-Aendert ein Deploy `.env` oder `.path`, startet der Runner neu und bricht einen
-gerade laufenden HA-Job ab. Deshalb nur ausrollen, wenn kein HA-Job laeuft.
+Aendert ein Deploy `.env`, `.path` oder das Drop-in, startet der Runner-Platz
+neu und bricht einen gerade laufenden HA-Job ab. Deshalb nur ausrollen, wenn kein HA-Job laeuft.
 
 ## Rueckbau
 
 `04 – Service-Deploy` mit `playbook=gh-runner`, `gh_runner_state=absent`:
-Dienst und User entfernen, Verzeichnis loeschen. GitHub entfernt den offline
+Dienste, Drop-ins und User aller Plaetze entfernen, Verzeichnisse loeschen. GitHub entfernt den offline
 Runner nach 14 Tagen selbst.

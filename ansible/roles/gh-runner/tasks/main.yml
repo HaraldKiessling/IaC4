@@ -56,6 +56,12 @@
       loop: "{{ _gh_runner_unit.files }}"
       when: not _gh_runner_svc.stat.exists
 
+    - name: Drop-in-Verzeichnisse entfernen
+      ansible.builtin.file:
+        path: "{{ item.path }}.d"
+        state: absent
+      loop: "{{ _gh_runner_unit.files }}"
+
     - name: Runner-User entfernen
       ansible.builtin.user:
         name: "{{ gh_runner_user }}"
@@ -259,7 +265,7 @@
         - {key: ACTIONS_RUNNER_HOOK_JOB_STARTED, value: "{{ gh_runner_hook }}"}
         - {key: ACTIONS_RUNNER_HOOK_JOB_COMPLETED, value: "{{ gh_runner_hook }}"}
         - {key: LANG, value: C.UTF-8}
-      notify: Runner neu starten
+      register: _gh_runner_env
 
     - name: Runner-PATH mit venv vorn
       ansible.builtin.copy:
@@ -268,7 +274,7 @@
         group: "{{ gh_runner_user }}"
         mode: '0640'
         content: "{{ gh_runner_venv }}/bin:{{ gh_runner_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"
-      notify: Runner neu starten
+      register: _gh_runner_path
 
     - name: Dienst installieren
       ansible.builtin.command:
@@ -276,6 +282,34 @@
         chdir: "{{ gh_runner_dir }}"
       when: _gh_runner_unit.matched == 0
       changed_when: true
+
+    - name: Runner-Dienstdatei nach der Installation
+      ansible.builtin.find:
+        paths: /etc/systemd/system
+        patterns: "actions.runner.*.{{ gh_runner_name }}.service"
+      register: _gh_runner_unit_neu
+
+    # Eigenes /tmp je Runner-Platz: Ablaeufe schreiben feste Pfade wie
+    # /tmp/inventory; zwei gleichzeitige Jobs wuerden sich sonst ueberschreiben.
+    - name: Drop-in-Verzeichnis des Dienstes
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ _gh_runner_unit_neu.files[0].path | basename }}.d"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Eigenes /tmp je Runner-Platz (PrivateTmp)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ _gh_runner_unit_neu.files[0].path | basename }}.d/eigenes-tmp.conf"
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          # Von IaC4 verwaltet (Rolle gh-runner)
+          [Service]
+          PrivateTmp=yes
+      register: _gh_runner_tmp
 
     - name: Laeuft der Dienst schon?
       ansible.builtin.command:
@@ -291,8 +325,14 @@
       when: _gh_runner_active.stdout != 'active'
       changed_when: true
 
-    - name: Geaenderte Umgebung jetzt uebernehmen
-      ansible.builtin.meta: flush_handlers
+    # .env/.path/PrivateTmp liest der Runner nur beim Start.
+    - name: Geaenderte Umgebung jetzt uebernehmen (Neustart)
+      ansible.builtin.shell: systemctl daemon-reload && ./svc.sh stop && ./svc.sh start
+      args:
+        chdir: "{{ gh_runner_dir }}"
+      when: >-
+        _gh_runner_env is changed or _gh_runner_path is changed or _gh_runner_tmp is changed
+      changed_when: true
 
     - name: Dienst-Status
       ansible.builtin.command:
