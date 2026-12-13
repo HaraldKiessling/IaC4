@@ -1,7 +1,23 @@
 ---
 # GitHub-Runner fuer home-assistant-agent (Issue #213). Nur vps-dev (Assertion in der Rolle).
+# Je Eintrag ein Runner-Platz mit eigenem User, Home und /tmp; gleiche Labels,
+# GitHub verteilt die Jobs. Zwei Plaetze: ein Ausrollen wartet nicht auf CI.
 - name: GitHub-Runner (home-assistant-agent)
   hosts: vps
   become: true
-  roles:
-    - gh-runner
+  vars:
+    gh_runner_instances:
+      - {user: ghrunner, home: /opt/gh-runner, name: "{{ inventory_hostname }}"}
+      - {user: ghrunner2, home: /opt/gh-runner2, name: "{{ inventory_hostname }}-2"}
+  tasks:
+    - name: Runner-Platz einrichten bzw. zurueckbauen
+      ansible.builtin.include_role:
+        name: gh-runner
+      vars:
+        gh_runner_user: "{{ platz.user }}"
+        gh_runner_home: "{{ platz.home }}"
+        gh_runner_name: "{{ platz.name }}"
+      loop: "{{ gh_runner_instances }}"
+      loop_control:
+        loop_var: platz
+        label: "{{ platz.name }}"
