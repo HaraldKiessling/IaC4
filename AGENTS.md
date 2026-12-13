@@ -19,7 +19,7 @@
 | **Nie direkter Push auf `main`** – nur via PR | Alle |
 | **`dev` Push** = autonom (kein PR nötig); Push und Merge auf den Branch `dev` sind frei; Merge-Gate und Merge-Freigabe gelten nur für `main`. Der DEV-Deploy (`workflow_dispatch`, `target=dev`) bleibt erst nach bestandenem Agenten-Review erlaubt, auch wenn der Code auf `dev` liegt | Orchestrator |
 | **PR `grün` vor Fertig-Meldung** – erst done, wenn alle CI-Checks pass | Alle |
-| **`main` bleibt grün (Blue-Green, Owner-Regel 2026-12-13)** – ist ein Check oder Test auf `main` rot, wird das **zuerst** behoben, bevor neue Arbeit beginnt; ein roter Check gilt nie als „auf main auch rot“ und wird nicht übergangen | Alle |
+| **`main` bleibt grün (Blue-Green, Owner-Regel 2026-12-13)** – ist ein Check oder Test auf `main` rot, wird das **zuerst** behoben, bevor neue Arbeit beginnt (Fix über eigenen PR, alle Gates gelten); ein roter Check gilt nie als „auf main auch rot“ und wird nicht übergangen | Alle |
 | **Nie Secrets committen** – immer GH Secrets + `.env.example` | Alle |
 | **Secrets/Tokens nie unmaskiert in `$GITHUB_ENV`** – vor jedem Export `::add-mask::` für **denselben** Variablennamen (oder step-lokal halten); kein `set -x`/`curl -v` mit Secrets; CI-Guard `scripts/validate-workflows.py` ist Pflicht (Vorfall #194) | Alle |
 | **Nie Gateway-Prozess killen** (Vorfall 2026-07-16, 6h Downtime) | Alle |
