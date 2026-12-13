@@ -69,5 +69,8 @@ neu und bricht einen gerade laufenden HA-Job ab. Deshalb nur ausrollen, wenn kei
 ## Rueckbau
 
 `04 – Service-Deploy` mit `playbook=gh-runner`, `gh_runner_state=absent`:
-Dienste, Drop-ins und User aller Plaetze entfernen, Verzeichnisse loeschen. GitHub entfernt den offline
+Dienste, Drop-ins und User aller Plaetze entfernen, Verzeichnisse loeschen.
+Einen einzelnen Platz entfernen: erst alle zurueckbauen, dann den Eintrag aus
+`gh_runner_instances` streichen und mit `present` neu ausrollen (nur aus der
+Liste streichen liesse User und Dienst verwaist stehen). GitHub entfernt den offline
 Runner nach 14 Tagen selbst.

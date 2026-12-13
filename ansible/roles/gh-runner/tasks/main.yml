@@ -62,6 +62,10 @@
         state: absent
       loop: "{{ _gh_runner_unit.files }}"
 
+    - name: systemd neu laden (nach dem Rueckbau)
+      ansible.builtin.systemd:
+        daemon_reload: true
+
     - name: Runner-User entfernen
       ansible.builtin.user:
         name: "{{ gh_runner_user }}"
@@ -298,6 +302,7 @@
         owner: root
         group: root
         mode: '0755'
+      when: _gh_runner_unit_neu.matched > 0
 
     - name: Eigenes /tmp je Runner-Platz (PrivateTmp)
       ansible.builtin.copy:
@@ -309,7 +314,13 @@
           # Von IaC4 verwaltet (Rolle gh-runner)
           [Service]
           PrivateTmp=yes
+      when: _gh_runner_unit_neu.matched > 0
       register: _gh_runner_tmp
+
+    - name: systemd neu laden (Drop-in vor dem ersten Start wirksam)
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: _gh_runner_tmp is changed
 
     - name: Laeuft der Dienst schon?
       ansible.builtin.command:
@@ -323,6 +334,7 @@
         argv: ["./svc.sh", "start"]
         chdir: "{{ gh_runner_dir }}"
       when: _gh_runner_active.stdout != 'active'
+      register: _gh_runner_gestartet
       changed_when: true
 
     # .env/.path/PrivateTmp liest der Runner nur beim Start.
@@ -331,7 +343,8 @@
       args:
         chdir: "{{ gh_runner_dir }}"
       when: >-
-        _gh_runner_env is changed or _gh_runner_path is changed or _gh_runner_tmp is changed
+        (_gh_runner_env is changed or _gh_runner_path is changed or _gh_runner_tmp is changed)
+        and _gh_runner_gestartet is skipped
       changed_when: true
 
     - name: Dienst-Status
