@@ -14,9 +14,9 @@ Tailnet. Sie ist die **eine Regelquelle für beide Tag-Welten** (`tag:ia3` /
 |-------|-------|
 | `tailscale-acl.hujson` | **SSoT**: kanonische Policy (tagOwners → acls → ssh) |
 | `tolerated-foreign.json` | **Fremdbestand-Toleranzliste, positionsgenau** (Schema v2: geordnetes `layout`; nur IaC3 aktiv, 5 Einträge; Konsolen-Einträge sind seit 2026-09-11 19:52 UTC **ins Modell** übernommen) |
-| `tests/fixtures/live-reconstructed.hujson` | Offline-Testfixture (aktueller Live-Stand, nur verwalteter Teil inkl. Konsolen-Einträge) |
-| `tests/fixtures/live-with-foreign.hujson` | Testfixture: Live-Stand **+ dokumentierter (IaC3) Fremdbestand** (realer, verschränkter Aufbau) |
-| `tests/fixtures/live-with-tolerated-foreign.hujson` | Testfixture: Live-Stand **+ dokumentierter (IaC3) Fremdbestand** (realer, verschränkter Aufbau) |
+| `tests/fixtures/live-reconstructed.hujson` | Offline-Testfixture: **Soll-Live-Abbild** (Stand der SSoT nach erfolgreichem Apply, nur verwalteter Teil inkl. Konsolen-Einträge; kann vom tatsächlichen Live-Stand abweichen, z. B. #218) |
+| `tests/fixtures/live-with-foreign.hujson` | Testfixture: Soll-Live-Abbild **+ dokumentierter (IaC3) Fremdbestand** (verschränkter Aufbau wie live) |
+| `tests/fixtures/live-with-tolerated-foreign.hujson` | Testfixture: Soll-Live-Abbild **+ dokumentierter (IaC3) Fremdbestand** (verschränkter Aufbau wie live) |
 | `tests/offline_tests.py` | Offline-Nachweise (kein Netz, kein POST) |
 
 ## Konventionen der SSoT-Datei
@@ -51,7 +51,7 @@ Tailnet. Sie ist die **eine Regelquelle für beide Tag-Welten** (`tag:ia3` /
 | `energie-read` (= HA-Regel 7) | ia4 → 3 Energie-Ziele (lesend: KSEM + Kostal WR) | **live** (Owner-Go 2026-09-11 21:57 UTC) |
 | `ksem-port-probe` | ia4 → KSEM `192.168.0.31` NUR LESEND auf `:80` + `:502` — **temporäre** Port-Diagnose | **2026-09-16 abgelöst** (Block aus dem Modell entfernt; 1:1 durch `ksem-read` substituiert; keine Live-Löschung) |
 | `ksem-read` | ia4 → KSEM `192.168.0.31` NUR LESEND auf `:502` (Standard-Modbus) **+ `:80`** (Web/Diagnose) — **dauerhafte** Lese-Regel, löst `ksem-port-probe` (1:1, gleicher Portumfang) ab | **managed/live** (Owner-Go Inhalt 2026-09-15 21:27, Portumfang 2026-09-16 04:28; Substitution in EINEM Schritt 2026-09-16; kein Live-POST nötig) |
-| `shelly-read` | ia4 → Shelly (gen2, nativ via LAN) `192.168.0.26`/`.27`/`.63`/`.67` NUR LESEND auf `:80` (lokale RPC-/HTTP-API) — 4× Gen2, **4 IPs erfasst** (`.26` Plus1_01, `.27` Plus1_02, `.63` **Pro EM**, `.67` **Pro 3EM**); CoAP/UDP `:5683` = nur Gen1, hier nicht nötig | **managed/live** (Owner-Go 2026-09-20; additiver IaC4-Apply Run 35519859126: `count==1`-Gate ✅, rein additiv, kein Rollback) |
+| `shelly-read` | ia4 → Shelly (gen2, nativ via LAN) `192.168.0.26`/`.27` NUR LESEND auf `:80` (lokale RPC-/HTTP-API) — 2× Gen2 (`.26` Plus1_01, `.27` Plus1_02); CoAP/UDP `:5683` = nur Gen1, hier nicht nötig | **managed**; live gilt noch die frühere Regel mit zusätzlich `.63`/`.67` (stillgelegte Geräte), Einengung offen: #218 |
 | `goe-read` | ia4 → go-e Charger `192.168.0.56` auf **genau zwei** Ports: `:80` (HTTP API v2, GET `/api/status`) **+ `:502`** (Modbus TCP, Lese-/Statuswerte) — accept-only, kein Schreib-Block, keine Subnetz-Öffnung | **managed/live** (Owner-Go 2026-09-23; additiver IaC4-Apply Run 35847592020: `count==1`-Gate ✅, rein additiv, kein Rollback) |
 
 Numerische Aliase `1`..`7` der HA-Regeln sind aus Kontinuität weiter erlaubt.
