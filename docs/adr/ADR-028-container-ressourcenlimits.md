@@ -83,7 +83,7 @@ den OOM zieht – ohne den Betrieb unnötig einzuschränken?
 
 | Container | `mem_limit` | `mem_reservation` | `memswap_limit` | Begründung |
 | --- | --- | --- | --- | --- |
-| `openclaw-oc1` | 2048 MiB | 512 MiB | 2304 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet, DEV 2026-12-14 1,68 GiB → umgesetzt mit 2048 (urspr. 1536) |
+| `openclaw-oc1` | 2048 MiB | 512 MiB | 2304 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet, DEV 2026-12-14 1,68 GiB [I] (`diag-oc-state` dev/oc1, Run 49199062334, vor dem Abschalten) → umgesetzt mit 2048 (urspr. 1536) |
 | `openclaw-oc2` | 3072 MiB | 1024 MiB | 3584 MiB | 4 Agents; 2,3–2,8 GiB beobachtet → 3 GiB + Puffer |
 | `openclaw-oc3` | 2048 MiB | 512 MiB | 2304 MiB | nur wenn aktiv; auf 7,7 GiB nicht mit oc1+oc2 |
 | `ollama` | 2048 MiB | 512 MiB | 2560 MiB | nomic ~0,3–1 GiB; 24h-Keep-Alive war der Treiber |
@@ -99,17 +99,22 @@ Bei Ollama wären das 8 GiB – mehr als der Host-Swap.
 
 | Szenario | Summe (inkl. ~1,0 GiB Host) | Headroom auf 7,7 GiB |
 | --- | --- | --- |
-| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~6,6 GiB | ~1,1 GiB |
-| Ein OC + Ollama + Rest | ~5,6 GiB | ~2,1 GiB |
-| Zwei OCs + Ollama | ~8,6 GiB | **negativ (~ -0,9 GiB)** |
-| Drei OCs + Ollama (alter Zustand) | ~10,1 GiB | **negativ (~ -2,4 GiB)** |
+| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~7,1 GiB | ~0,6 GiB |
+| Ein OC + Ollama + Rest | ~6,1 GiB | ~1,6 GiB |
+| Zwei OCs + Ollama | ~9,1 GiB | **negativ (~ -1,4 GiB)** |
+| Drei OCs + Ollama (alter Zustand) | ~11,1 GiB | **negativ (~ -3,4 GiB)** |
+
+Neu gerechnet 2026-12-14 mit OpenClaw-Default 2048 MiB (PR #224). Die Werte sind
+Summen der Obergrenzen (Worst Case, alle Container gleichzeitig am Limit), keine
+Reservierungen; der gemessene Verbrauch liegt darunter (PROD oc1 0,9–1,07 GiB).
 
 DEV ab 2026-12-14 (Issue #221): zusaetzlich oc1, Qdrant und Code-Server aus, damit
 3 HA-Vorschau-Instanzen Platz haben. Vorher gemessen 2,0 GiB verfuegbar (Runs
 49199062334, 49199064823); Nachher-Messung im Issue.
 
 Daraus folgt: Auf 7,7 GiB sind **zwei OCs plus Ollama** nicht moeglich. Entweder
-Ollama aus (dann ~1,1 GiB Headroom) oder nur ein OC (dann ~2,1 GiB). Drei OCs +
+Ollama aus (dann ~0,6 GiB Worst-Case-Headroom, unter der Alarmschwelle < 1 GiB aus P3)
+oder nur ein OC (dann ~1,6 GiB). Drei OCs +
 Ollama brauchen 16 GiB.
 
 ## Versteckte Limitierungen, die OOM auslösen können
