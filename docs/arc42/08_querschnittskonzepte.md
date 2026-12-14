@@ -42,7 +42,8 @@
 - **Stand 2026-12-14:** Limits im Repo gesetzt (ADR-028, `group_vars`): OpenClaw 2,5 GiB
   (oc2 3 GiB), Qdrant/code-server 512 MiB, Traefik 128 MiB, jeweils mit `memswap_limit`.
   Wirksam nach Deploy. IST PROD 2026-12-14: OpenClaw mit 2 GiB live (oc1 2x memcg-OOM beim
-  Start), 2,5 GiB ab naechstem Owner-Deploy; Qdrant/code-server/Traefik dort noch ohne Limit.
+  Start), 3 GiB je OC ab naechstem Owner-Deploy (`vps-prod.yml`); Qdrant/code-server/Traefik dort noch
+  ohne Limit (diag Run 49236184242). PROD-Swap 4 GiB, Erweiterung auf 8 GiB vorbereitet.
   Vorher entschied der Host-OOM-Killer global (Vorfall 2026-12-01, vps-prod 27+ h offline).
 - **Testphase:** oc3/oc4 und Ollama sind aus; auf DEV zusaetzlich oc1, Qdrant und
   Code-Server (Issue #221, RAM fuer HA-Vorschauen) (`docs/workflows/testphase-services-aus.md`).

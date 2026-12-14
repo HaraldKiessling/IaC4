@@ -120,6 +120,13 @@ gleichzeitig am Limit sind; Swap (PROD 4 GiB) puffert zusaetzlich.
 
 Drei OCs + Ollama brauchen 16 GiB.
 
+**PROD-Override (Harald 2026-12-14):** auf vps-prod je OpenClaw-Instanz 3072 MiB
+(`memswap` 3584 MiB), weil dort nur eine HA-Instanz (1-GiB-Limit) und keine Runner laufen.
+Gemessen (diag Run 49236184242): oc1 1,26, oc2 1,53, HA 0,65 GiB; Qdrant/code-server je
+~10 MiB, Ollama lief noch (14 MiB, 4-GiB-Limit). Worst Case 3+3+1+~0,2+1 Host = ~8,2 GiB
+auf 7,7 GiB: nur tragbar mit Swap-Polster (PROD 8 GiB vorbereitet) und realem Verbrauch
+weit unter den Limits.
+
 **Lehre PROD-Rollout 2026-12-14:** Das Limit gilt fuer den ganzen Container-Cgroup.
 Waehrend das Gateway frisch startet, laufen im selben Cgroup weitere Prozesse des Deploys:
 Health-Gate-CLI-Execs (`openclaw`, ~0,29 GiB) und nach jedem Recreate npm-Installationen
