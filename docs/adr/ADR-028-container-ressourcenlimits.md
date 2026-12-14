@@ -106,7 +106,8 @@ Bei Ollama wären das 8 GiB – mehr als der Host-Swap.
 
 Neu gerechnet 2026-12-14 mit OpenClaw-Default 2560 MiB (nach PROD-OOM, siehe unten). Die Werte sind
 Summen der Obergrenzen (Worst Case, alle Container gleichzeitig am Limit), keine
-Reservierungen; der gemessene Verbrauch liegt darunter (PROD oc1 0,9–1,07 GiB).
+Reservierungen; der gemessene Verbrauch liegt darunter (PROD oc1 2026-11: 0,9–1,07 GiB;
+2026-12-14 vor Rollout 1,75 GiB, diag Run 49225471729).
 
 DEV ab 2026-12-14 (Issue #221): zusaetzlich oc1, Qdrant und Code-Server aus, damit
 3 HA-Vorschau-Instanzen Platz haben. Vorher gemessen 2,0 GiB verfuegbar (Runs
@@ -117,13 +118,16 @@ Ollama aus (dann ~0,1 GiB Worst-Case-Headroom, unter der Alarmschwelle < 1 GiB a
 oder nur ein OC (dann ~1,1 GiB). Der Worst Case setzt voraus, dass alle Container
 gleichzeitig am Limit sind; Swap (PROD 4 GiB) puffert zusaetzlich.
 
+Drei OCs + Ollama brauchen 16 GiB.
+
 **Lehre PROD-Rollout 2026-12-14:** Das Limit gilt fuer den ganzen Container-Cgroup.
-Die Health-Gates des Deploys starten per `docker exec` weitere OpenClaw-CLI-Prozesse
-(je ~0,3 GiB) im selben Cgroup, waehrend das Gateway frisch startet (oc1: 1,66 GiB anon).
-Mit 2048 MiB wurde oc1 zweimal per memcg-OOM beendet (diag Run 49226880630), der Host
-blieb stabil. Limits deshalb aus Startspitze **plus** Deploy-Execs ableiten, nicht nur
-aus dem Ruhe-RSS. Drei OCs +
-Ollama brauchen 16 GiB.
+Waehrend das Gateway frisch startet, laufen im selben Cgroup weitere Prozesse des Deploys:
+Health-Gate-CLI-Execs (`openclaw`, ~0,29 GiB) und nach jedem Recreate npm-Installationen
+(Bitwarden-CLI; bei Frisch-Install zusaetzlich QMD/GDrive-MCP/DDG). Mit 2048 MiB wurde
+oc1 zweimal per memcg-OOM beendet (diag Run 49226880630: Gateway 1,58 GiB anon +
+CLI 0,29 GiB beim Kill; tatsaechlicher Bedarf >= 2,0 GiB, darueber unbekannt). Der Host
+blieb stabil. Limits deshalb aus Startspitze **plus** Deploy-Prozessen ableiten, nicht nur
+aus dem Ruhe-RSS. 2560 MiB ist [A], bis `memory.peak` nach dem naechsten Deploy vorliegt.
 
 ## Versteckte Limitierungen, die OOM auslösen können
 
