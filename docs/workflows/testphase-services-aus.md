@@ -1,4 +1,4 @@
-# Testphase 2026-12: oc3, oc4 und Ollama aus
+# Testphase 2026-12: oc3, oc4 und Ollama aus (DEV zusaetzlich oc1, Qdrant, Code-Server)
 
 Ziel: RAM auf den VPS freigeben, bis die OOM-Lage stabil ist. Die Aenderung ist
 deklarativ und mit einem Deploy reversibel.
@@ -33,7 +33,8 @@ gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
 
 `instance=oc1` ist danach ungueltig (fail-closed), deshalb `oc2`; der Cleanup-Task
 stoppt oc1 unabhaengig vom Filter. Erwartbar rot in `04-bdd-tests` auf DEV:
-Qdrant- und Code-Server-Szenarien.
+Qdrant- und Code-Server-Szenarien sowie die oc1-Szenarien (der Workflow prueft fest
+`oc1,oc2,oc3`, siehe Bekannte Nebenwirkung).
 
 ## Warum ueberhaupt
 
@@ -94,7 +95,8 @@ sudo docker ps -a --filter name=^ollama$
 
 Erwartung je Target:
 
-- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden; `ollama` `Exited` (0).
+- **DEV:** `openclaw-oc2` laeuft; `openclaw-oc1`, `openclaw-oc3`, `ollama`, `qdrant`,
+  `code-server` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden.
 - **PROD:** `openclaw-oc1`/`oc2` laufen; `openclaw-oc3` `Exited`; `ollama` `Exited`;
   `oc4` nicht vorhanden (der defensive Eintrag ist ein No-op).
 
@@ -115,7 +117,8 @@ Erwartung je Target:
 1. `ansible/group_vars/vps-<target>.yml`: `ollama_enabled: true`,
    `openclaw_disabled_containers: []`, bei oc3 `enabled: true`; auf DEV zusaetzlich
    `qdrant_enabled: true`, `code_server_enabled: true` und oc1 `enabled: true`.
-2. Deploy `playbook=openclaw` (oc3) bzw. `playbook=services` (Ollama).
+2. Deploy `playbook=openclaw` (oc3, auf DEV auch oc1) bzw. `playbook=services`
+   (Ollama, auf DEV auch Qdrant und Code-Server).
 3. Pruefen: Container laufen, `docker inspect` zeigt `RestartPolicy: unless-stopped`.
 
 ## Modul-Fallstrick (2026-12-03)
@@ -144,3 +147,10 @@ Container. Analyse und Limit-Matrix stehen in
 - `scripts/bdd/docker-traefik.bdd.ps1` testet O1-O3 (Ollama-API, Modell,
   Embedding). Mit `ollama_enabled: false` sind diese drei Szenarien erwartbar rot.
   Fuer die Testphase ist das akzeptiert; ein Skip-Flag ist ein Follow-up.
+- Auf DEV (Issue #221) sind zusaetzlich die Qdrant-, Code-Server- und oc1-Szenarien
+  erwartbar rot: `04-bdd-tests.yml` ruft `openclaw.bdd.ps1` fest mit
+  `-Instances "oc1,oc2,oc3" -DisabledInstances ""` auf. Ableitung der deaktivierten
+  Instanzen aus `group_vars` ist ein Follow-up.
+- Die Tailscale-Serve-Routen 6333/6334 (Qdrant) bleiben auf vps-dev bestehen und
+  liefern bei gestopptem Qdrant einen Fehler (502). Bewusst nicht entfernt: kein
+  Mehrwert, aber Eingriff in Serve.
