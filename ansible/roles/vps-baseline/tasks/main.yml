@@ -84,11 +84,18 @@
         mode: '0600'
       when: not ansible_check_mode or _swap_extra_stat.stat.exists
 
+    - name: Aktive Swap-Bereiche lesen
+      ansible.builtin.command:
+        argv: ["cat", "/proc/swaps"]
+      register: _proc_swaps
+      changed_when: false
+      check_mode: false
+
     # Selbstheilend: formatieren, solange keine Swap-Signatur vorhanden ist
     # (auch nach einem abgebrochenen Lauf zwischen fallocate und mkswap).
     - name: Swap-Zusatzdatei – Swap-Signatur pruefen
       ansible.builtin.command:
-        argv: ["blkid", "-o", "value", "-s", "TYPE", "{{ vps_swap_extra_path }}"]
+        argv: ["blkid", "-p", "-o", "value", "-s", "TYPE", "{{ vps_swap_extra_path }}"]
       register: _swap_extra_type
       changed_when: false
       failed_when: false
@@ -97,15 +104,11 @@
     - name: Swap-Zusatzdatei formatieren (ohne Swap-Signatur)
       ansible.builtin.command:
         argv: ["mkswap", "{{ vps_swap_extra_path }}"]
-      when: (_swap_extra_type.stdout | default('') | trim) != 'swap'
+      # Nie eine aktive Swap-Datei neu formatieren (Review K3, PR #223).
+      when:
+        - vps_swap_extra_path not in _proc_swaps.stdout
+        - (_swap_extra_type.stdout | default('') | trim) != 'swap'
       changed_when: true
-
-    - name: Aktive Swap-Bereiche lesen
-      ansible.builtin.command:
-        argv: ["cat", "/proc/swaps"]
-      register: _proc_swaps
-      changed_when: false
-      check_mode: false
 
     - name: Swap-Zusatzdatei aktivieren
       ansible.builtin.command:
@@ -129,7 +132,7 @@
     sysctl_file: /etc/sysctl.d/90-ia4-swap.conf
     state: present
     reload: true
-  when: (vps_swappiness | default('', true) | string | length) > 0
+  when: (vps_swappiness | default('') | string | length) > 0
   tags: [swap]
 
 - name: Zeitzone einstellen
