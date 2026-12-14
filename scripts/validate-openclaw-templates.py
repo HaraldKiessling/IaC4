@@ -247,6 +247,31 @@ try:
 except FileNotFoundError:
     failures.append(f"Golden-File fehlt: {GOLDEN}")
 
+# ADR-028: jede Instanz (dev+prod) rendert mem_limit/mem_reservation/memswap_limit,
+# memswap_limit >= mem_limit >= mem_reservation (sonst verweigert Docker oder 2x-Swap-Default).
+def _mib(v):
+    v = str(v).strip().lower()
+    return int(v[:-1]) * (1024 if v.endswith('g') else 1) if v[-1] in 'mg' else int(v) // (1024 * 1024)
+try:
+    for tf in ('vps-dev.yml', 'vps-prod.yml'):
+        tg = yaml.safe_load(open(f'{ROOT}/group_vars/{tf}'))
+        for oc_l in tg['openclaw_instances']:
+            e_l = jinja2.Environment(trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True)
+            e_l.filters['bool'] = _bool_filter
+            e_l.globals['lookup'] = fake_lookup
+            svc = yaml.safe_load(e_l.from_string(COMPOSE).render(
+                oc=oc_l, openclaw_image=gv_all['openclaw_image'],
+                openclaw_image_version=gv_all['openclaw_image_version'],
+                docker_network='traefik-network', oc_gateway_token='tok', oc_telegram_bot_token='',
+                openclaw_data_root='/srv/openclaw',
+                openclaw_mem_limit=gv_all['openclaw_mem_limit'],
+                openclaw_mem_reservation=gv_all['openclaw_mem_reservation'],
+                openclaw_memswap_limit=gv_all['openclaw_memswap_limit']))['services']['openclaw']
+            lim, res, sw = (_mib(svc[k]) for k in ('mem_limit', 'mem_reservation', 'memswap_limit'))
+            assert sw >= lim >= res > 0, f"{tf}/{oc_l['name']}: Limits inkonsistent ({res}/{lim}/{sw} MiB)"
+except Exception as ex:
+    failures.append(f"mem-limits-adr028: {ex}")
+
 if failures:
     print("FEHLER:")
     [print(" -", f) for f in failures]

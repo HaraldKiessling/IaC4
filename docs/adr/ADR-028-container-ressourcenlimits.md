@@ -1,6 +1,6 @@
 # ADR-028: Container-Ressourcenlimits und OOM-Schutz
 
-- **Status:** Vorgeschlagen (Proposed)
+- **Status:** Angenommen (Harald 2026-12-14: feste Speichergrenzen umsetzen; Werte wie Empfehlung)
 - **Datum:** 2026-12-03
 - **Kontext:** Host-OOM auf `vps-prod` am 2026-12-01, wiederkehrende Kills am 2026-11-21/22.
 - **Betrifft:** ADR-022 (Ollama-Limits), ADR-025 (OpenClaw-Container), ADR-017 (Pinning).
@@ -169,6 +169,10 @@ Ollama brauchen 16 GiB.
 1. **P1 (sofort):** Testphase oc3/oc4/Ollama aus (PR #209, DEV ausgerollt).
 2. **P2 (kurzfristig):** Limits + Node-Heap + Ollama-Tuning in den Compose-Templates;
    Werte als `group_vars`-Variablen, Defaults wie oben.
+   Limits umgesetzt (Issue #221): `mem_limit`/`mem_reservation`/`memswap_limit` fuer
+   OpenClaw (Default + oc2-Override), Qdrant, code-server, Traefik; CI prueft Konsistenz
+   (`validate-openclaw-templates.py`). Offen: `NODE_OPTIONS`-Heap-Caps (Vererbung an
+   OpenClaw-Worker erst auf DEV testen) und Ollama-Tuning (Ollama ist aus).
 3. **P3 (kurzfristig):** Monitoring/Alerting (T-010, OOM/RAM/`lastSeen`; T-003 allgemein): `MemAvailable`, Swap, OOM-Zähler,
    `lastSeen`; Alarm bei < 1 GiB frei.
 4. **P4 (mittel):** Swap 8 GiB, `vm.swappiness=10`, `OOMScoreAdjust=-900` für
