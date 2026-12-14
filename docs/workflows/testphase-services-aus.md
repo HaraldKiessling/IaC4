@@ -1,4 +1,4 @@
-# Testphase 2026-12: oc3, oc4 und Ollama aus
+# Testphase 2026-12: oc3, oc4 und Ollama aus (DEV zusaetzlich oc1, Qdrant, Code-Server)
 
 Ziel: RAM auf den VPS freigeben, bis die OOM-Lage stabil ist. Die Aenderung ist
 deklarativ und mit einem Deploy reversibel.
@@ -10,6 +10,31 @@ deklarativ und mit einem Deploy reversibel.
 | `oc3` | aus | aus | `openclaw_instances[].enabled: false` + Cleanup-Task stoppt den Container |
 | `oc4` | aus | aus (defensiv) | `openclaw_disabled_containers: [oc4]`, Cleanup no-op wenn nicht vorhanden |
 | `ollama` | aus (lief seit 4 Monaten; gestoppt 2026-12-03 07:43) | aus | `ollama_enabled: false`; Rolle laeuft nicht, vorhandener Container wird gestoppt |
+| `oc1` | aus (Issue #221, 2026-12-14) | an | `openclaw_instances[].enabled: false` (wie oc3) |
+| `qdrant` | aus (Issue #221, 2026-12-14) | an | `qdrant_enabled: false`; Rolle laeuft nicht, vorhandener Container wird gestoppt, Volume bleibt |
+| `code-server` | aus (Issue #221, 2026-12-14) | an | `code_server_enabled: false`; wie Qdrant |
+
+## Erweiterung DEV fuer HA-Vorschauen (Issue #221)
+
+Harald (2026-12-14): Auf vps-dev sollen 3 Home-Assistant-Vorschau-Instanzen
+gleichzeitig laufen (je etwa 0,7 bis 1 GiB). Gemessen waren 2,0 GiB verfuegbar
+(Runs 49199062334, 49199064823). Deshalb auf DEV zusaetzlich aus: oc1
+(gemessen 1,7 GiB), Qdrant und Code-Server (geschaetzt 0,4 bis 0,9 GiB, ADR-028).
+Ollama ist auf DEV ohnehin aus, der Zoo-Code-Index bekommt dort keine Embeddings.
+
+Ausrollen DEV (beide Laeufe, Reihenfolge egal):
+
+```bash
+gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
+  -f target=dev -f playbook=services
+gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
+  -f target=dev -f playbook=openclaw -f instance=oc2
+```
+
+`instance=oc1` ist danach ungueltig (fail-closed), deshalb `oc2`; der Cleanup-Task
+stoppt oc1 unabhaengig vom Filter. Erwartbar rot in `04-bdd-tests` auf DEV:
+Qdrant- und Code-Server-Szenarien sowie die oc1-Szenarien (der Workflow prueft fest
+`oc1,oc2,oc3`, siehe Bekannte Nebenwirkung).
 
 ## Warum ueberhaupt
 
@@ -34,7 +59,8 @@ deklarativ und mit einem Deploy reversibel.
 
 ## Ausrollen
 
-DEV (autonom):
+DEV (autonom, Stand 2026-12-03; seit Issue #221 ist `instance=oc1` ungueltig,
+aktueller DEV-Ablauf siehe Abschnitt "Erweiterung DEV fuer HA-Vorschauen"):
 
 ```bash
 gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \
@@ -70,7 +96,8 @@ sudo docker ps -a --filter name=^ollama$
 
 Erwartung je Target:
 
-- **DEV:** `openclaw-oc1`/`oc2` laufen; `oc3` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden; `ollama` `Exited` (0).
+- **DEV:** `openclaw-oc2` laeuft; `openclaw-oc1`, `openclaw-oc3`, `ollama`, `qdrant`,
+  `code-server` `Exited` (0) oder nicht vorhanden; `oc4` nicht vorhanden.
 - **PROD:** `openclaw-oc1`/`oc2` laufen; `openclaw-oc3` `Exited`; `ollama` `Exited`;
   `oc4` nicht vorhanden (der defensive Eintrag ist ein No-op).
 
@@ -89,8 +116,10 @@ Erwartung je Target:
 ## Rueckweg
 
 1. `ansible/group_vars/vps-<target>.yml`: `ollama_enabled: true`,
-   `openclaw_disabled_containers: []`, bei oc3 `enabled: true`.
-2. Deploy `playbook=openclaw` (oc3) bzw. `playbook=services` (Ollama).
+   `openclaw_disabled_containers: []`, bei oc3 `enabled: true`; auf DEV zusaetzlich
+   `qdrant_enabled: true`, `code_server_enabled: true` und oc1 `enabled: true`.
+2. Deploy `playbook=openclaw` (oc3, auf DEV auch oc1) bzw. `playbook=services`
+   (Ollama, auf DEV auch Qdrant und Code-Server).
 3. Pruefen: Container laufen, `docker inspect` zeigt `RestartPolicy: unless-stopped`.
 
 ## Modul-Fallstrick (2026-12-03)
@@ -119,3 +148,10 @@ Container. Analyse und Limit-Matrix stehen in
 - `scripts/bdd/docker-traefik.bdd.ps1` testet O1-O3 (Ollama-API, Modell,
   Embedding). Mit `ollama_enabled: false` sind diese drei Szenarien erwartbar rot.
   Fuer die Testphase ist das akzeptiert; ein Skip-Flag ist ein Follow-up.
+- Auf DEV (Issue #221) sind zusaetzlich die Qdrant-, Code-Server- und oc1-Szenarien
+  erwartbar rot: `04-bdd-tests.yml` ruft `openclaw.bdd.ps1` fest mit
+  `-Instances "oc1,oc2,oc3" -DisabledInstances ""` auf. Ableitung der deaktivierten
+  Instanzen aus `group_vars` ist ein Follow-up.
+- Die Tailscale-Serve-Routen 6333/6334 (Qdrant) bleiben auf vps-dev bestehen und
+  liefern bei gestopptem Qdrant einen Fehler (502). Bewusst nicht entfernt: kein
+  Mehrwert, aber Eingriff in Serve.

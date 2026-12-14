@@ -42,7 +42,8 @@
 - **Ist 2026-12:** Nur Ollama hat ein RAM-Limit (4 GiB, ohne Swap-Limit). OpenClaw,
   Qdrant, code-server und Traefik laufen ohne `mem_limit`; der Host-OOM-Killer
   entscheidet global (Vorfall 2026-12-01, vps-prod 27+ h offline).
-- **Testphase:** oc3/oc4 und Ollama sind aus (`docs/workflows/testphase-services-aus.md`).
+- **Testphase:** oc3/oc4 und Ollama sind aus; auf DEV zusaetzlich oc1, Qdrant und
+  Code-Server (Issue #221, RAM fuer HA-Vorschauen) (`docs/workflows/testphase-services-aus.md`).
 - **Soll (ADR-028):** `mem_limit` + `mem_reservation` + `memswap_limit` je Container,
   Node-Heap-Caps (`NODE_OPTIONS=--max-old-space-size`), Ollama `KEEP_ALIVE=5m`.
 - **Budget:** 7,7 GiB Host = max. 2 OpenClaw-Instanzen; 3 OCs + Ollama brauchen 16 GiB.
