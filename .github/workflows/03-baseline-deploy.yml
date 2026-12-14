@@ -17,6 +17,14 @@ on:
         options:
           - dev
           - prod
+      scope:
+        description: 'Umfang: all (komplette Baseline inkl. apt dist-upgrade) | swap (nur Swap-Polster + swappiness, ADR-028 P4)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - swap
 
 permissions:
   contents: read
@@ -110,13 +118,20 @@ jobs:
         run: |
           echo "[vps]" > /tmp/inventory
           echo "vps-${{ inputs.target }} ansible_host=$VPS_TS_IP ansible_user=$VPS_USER" >> /tmp/inventory
+          # group_vars inventory-adjacent spiegeln (wie Workflow 04): Gruppe [vps] laedt vps.yml.
+          # Noetig fuer target-spezifische Werte wie vps_swap_extra_gb (Issue #221).
+          mkdir -p /tmp/group_vars
+          cp ansible/group_vars/all.yml /tmp/group_vars/all.yml
+          cp ansible/group_vars/vps-${{ inputs.target }}.yml /tmp/group_vars/vps.yml
           cat /tmp/inventory
 
       - name: Phase 1 – Ansible Baseline ausführen
         working-directory: ansible
         run: |
+          TAGS=()
+          [ "${{ inputs.scope }}" = "swap" ] && TAGS=(--tags swap)
           ansible-playbook playbooks/01-baseline.yml \
-            -i /tmp/inventory
+            -i /tmp/inventory "${TAGS[@]}"
 
       - name: Post-Deploy Check (SSH via Tailscale)
         run: |
@@ -125,3 +140,7 @@ jobs:
           ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
               "$VPS_USER@$VPS_TS_IP" \
               "hostname; tailscale ip -4" || { echo "❌ SSH via Tailscale fehlgeschlagen"; exit 1; }
+          echo "### Swap/Memory"
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
+              "$VPS_USER@$VPS_TS_IP" \
+              "swapon --show; free -h; sysctl vm.swappiness; df -h /" || true
