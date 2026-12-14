@@ -83,9 +83,9 @@ den OOM zieht – ohne den Betrieb unnötig einzuschränken?
 
 | Container | `mem_limit` | `mem_reservation` | `memswap_limit` | Begründung |
 | --- | --- | --- | --- | --- |
-| `openclaw-oc1` | 1536 MiB | 512 MiB | 1792 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet |
+| `openclaw-oc1` | 2048 MiB | 512 MiB | 2304 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet, DEV 2026-12-14 1,68 GiB → umgesetzt mit 2048 (urspr. 1536) |
 | `openclaw-oc2` | 3072 MiB | 1024 MiB | 3584 MiB | 4 Agents; 2,3–2,8 GiB beobachtet → 3 GiB + Puffer |
-| `openclaw-oc3` | 1536 MiB | 512 MiB | 1792 MiB | nur wenn aktiv; auf 7,7 GiB nicht mit oc1+oc2 |
+| `openclaw-oc3` | 2048 MiB | 512 MiB | 2304 MiB | nur wenn aktiv; auf 7,7 GiB nicht mit oc1+oc2 |
 | `ollama` | 2048 MiB | 512 MiB | 2560 MiB | nomic ~0,3–1 GiB; 24h-Keep-Alive war der Treiber |
 | `qdrant` | 512 MiB | 128 MiB | 768 MiB | 3072d-Collection klein, HNSW im RAM |
 | `code-server` | 512 MiB | 128 MiB | 768 MiB | Node; Heap-Cap 384 MiB |
@@ -185,6 +185,8 @@ Ollama brauchen 16 GiB.
 
 ## Offene Punkte
 
-- Harald: Annahme der Limit-Werte (insbesondere oc2 3072 MiB vs. beobachtete 2,8 GiB).
+- ~~Harald: Annahme der Limit-Werte~~ erledigt 2026-12-14 (Auftrag feste Speichergrenzen, PR #224).
+- Limits fuer oc1, Qdrant, code-server sind auf DEV nicht pruefbar (dort aus); erster echter
+  Test ist der PROD-Deploy (Pruefplan im PR #224).
 - Harald: 2-OC-Grenze auf 7,7 GiB oder Host-Upgrade.
 - Prüfen, ob `NODE_OPTIONS` von OpenClaw an alle Worker vererbt wird (Test auf DEV).

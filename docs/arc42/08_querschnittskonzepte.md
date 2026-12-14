@@ -39,8 +39,9 @@
 
 ## Ressourcenlimits und OOM-Schutz
 
-- **Ist 2026-12-14:** OpenClaw (1,5 GiB, oc2 3 GiB), Qdrant/code-server (512 MiB) und
-  Traefik (128 MiB) haben `mem_limit` + `memswap_limit` (ADR-028, Werte in `group_vars`).
+- **Stand 2026-12-14:** Limits im Repo gesetzt (ADR-028, `group_vars`): OpenClaw 2 GiB
+  (oc2 3 GiB), Qdrant/code-server 512 MiB, Traefik 128 MiB, jeweils mit `memswap_limit`.
+  Wirksam erst nach Deploy (DEV: oc2/Traefik; PROD: nach Owner-Deploy).
   Vorher entschied der Host-OOM-Killer global (Vorfall 2026-12-01, vps-prod 27+ h offline).
 - **Testphase:** oc3/oc4 und Ollama sind aus; auf DEV zusaetzlich oc1, Qdrant und
   Code-Server (Issue #221, RAM fuer HA-Vorschauen) (`docs/workflows/testphase-services-aus.md`).

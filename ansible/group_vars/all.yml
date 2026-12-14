@@ -29,9 +29,10 @@ ollama_keep_alive: "24h"      # ADR-022: Modell bleibt geladen (Zoo-Indexing-Fix
 # Container-Ressourcenlimits (ADR-028, Harald 2026-12-14): je Container mem_limit,
 # mem_reservation, memswap_limit (RAM + Swap gesamt). Rueckweg: Wert erhoehen + Deploy.
 # OpenClaw: Default je Instanz, ueberschreibbar per openclaw_instances[].mem_limit usw.
-openclaw_mem_limit: "1536m"
+# Default 2048m statt ADR-Tabelle 1536m: DEV-oc1 lag 2026-12-14 bei 1,68 GiB (Review PR #224).
+openclaw_mem_limit: "2048m"
 openclaw_mem_reservation: "512m"
-openclaw_memswap_limit: "1792m"
+openclaw_memswap_limit: "2304m"
 qdrant_mem_limit: "512m"
 qdrant_mem_reservation: "128m"
 qdrant_memswap_limit: "768m"
