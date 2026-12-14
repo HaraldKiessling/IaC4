@@ -9,6 +9,13 @@ ollama_enabled: false
 openclaw_disabled_containers:
   - oc4
 
+# Platz fuer 3 HA-Vorschau-Instanzen (Issue #221, Harald 2026-12-14): auf DEV zusaetzlich
+# oc1, Qdrant und Code-Server aus (~2,1-2,6 GiB RAM). Volumes/Bind-Mounts bleiben.
+# Rueckweg: qdrant_enabled/code_server_enabled: true (Deploy services), oc1 enabled: true
+# (Deploy openclaw). Details: docs/workflows/testphase-services-aus.md
+qdrant_enabled: false
+code_server_enabled: false
+
 # Memory-Seed aktiv (Design 06 K4-2): DEV-Benchmark-Arme indexieren den Seed
 # (qmd-Backend + local memorySearch); prod bleibt vanilla (Default all.yml = false).
 openclaw_memory_seed: true
@@ -31,7 +38,8 @@ openclaw_provider_envs:
 
 openclaw_instances:
   - name: oc1
-    enabled: true
+    # Issue #221 (Harald 2026-12-14): auf DEV aus, RAM fuer HA-Vorschauen. Rueckweg: true + Deploy.
+    enabled: false
     port: 18789
     label: "OC1 – Creator/Vanilla-Baseline (Benchmark-Arm, Design 01-oc2-oc3-benchmark Kap. 6.1)"
     # OC1 = Vanilla-Baseline bleibt ohne Seed (User-Entscheidung 2026-08-05; Konzept v3.1 Frage 6 —

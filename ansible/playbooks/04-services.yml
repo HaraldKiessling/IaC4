@@ -1,40 +1,57 @@
 ---
 # Phase 2d – Services (Ollama = erster Service, ADR-021..023; dann Qdrant, Code-Server)
-# Testphase 2026-12 (Harald): Ollama pro Target abschaltbar (ollama_enabled, SSoT in
-# group_vars). Bei false laeuft die Rolle nicht; ein vorhandener Container wird gestoppt.
+# Testphase 2026-12 (Harald): Ollama, Qdrant und Code-Server pro Target abschaltbar
+# (ollama_enabled / qdrant_enabled / code_server_enabled, SSoT in group_vars).
+# Bei false laeuft die Rolle nicht; ein vorhandener Container wird gestoppt.
 # Docker merkt sich den manuellen Stop bei "restart: unless-stopped" ueber Daemon-Restarts.
+# Daten (Named Volumes) bleiben erhalten; Rueckweg: Flag true + Deploy.
 # Details: docs/workflows/testphase-services-aus.md
 - name: Phase 2d – Services
   hosts: vps
   become: true
+  vars:
+    _services_disabled: >-
+      {{ (['ollama'] if not (ollama_enabled | default(true)) else [])
+         + (['qdrant'] if not (qdrant_enabled | default(true)) else [])
+         + (['code-server'] if not (code_server_enabled | default(true)) else []) }}
   pre_tasks:
-    - name: "Ollama-Container-Existenz pruefen (Deaktivierung)"
+    - name: "Deaktivierte Service-Container: Existenz pruefen"
       community.docker.docker_container_info:
-        name: ollama
-      register: _ollama_info
+        name: "{{ item }}"
+      loop: "{{ _services_disabled }}"
+      register: _svc_disabled_info
       failed_when: false
 
-    - name: "Ollama deaktiviert – laufenden Container stoppen"
+    - name: "Deaktivierte Services – laufende Container stoppen"
       # Bewusst `docker stop` statt community.docker.docker_container (Modul erzeugt bei
       # state=stopped ohne image einen Bare-Container und verliert die Mounts).
       ansible.builtin.command:
-        argv: ["docker", "stop", "ollama"]
-      when:
-        - not (ollama_enabled | default(true))
-        - _ollama_info.exists | default(false)
-        - _ollama_info.container.State.Running | default(false)
+        argv: ["docker", "stop", "{{ item.item }}"]
+      loop: >-
+        {{ _svc_disabled_info.results | default([])
+           | selectattr('exists', 'defined') | selectattr('exists')
+           | selectattr('container.State.Running', 'defined') | selectattr('container.State.Running')
+           | list }}
+      loop_control:
+        label: "{{ item.item }}"
       changed_when: true
 
-    - name: "Ollama deaktiviert – nie gestarteten Platzhalter entfernen"
+    - name: "Deaktivierte Services – nie gestartete Platzhalter entfernen"
       community.docker.docker_container:
-        name: ollama
+        name: "{{ item.item }}"
         state: absent
-      when:
-        - not (ollama_enabled | default(true))
-        - _ollama_info.exists | default(false)
-        - _ollama_info.container.State.Status | default('') == 'created'
+      loop: >-
+        {{ _svc_disabled_info.results | default([])
+           | selectattr('exists', 'defined') | selectattr('exists')
+           | selectattr('container.State.Status', 'defined')
+           | selectattr('container.State.Status', 'equalto', 'created')
+           | list }}
+      loop_control:
+        label: "{{ item.item }}"
   roles:
     - role: ollama
       when: ollama_enabled | default(true)
-    - qdrant
-    - code-server
+    - role: qdrant
+      when: qdrant_enabled | default(true)
+    - role: code-server
+      when: code_server_enabled | default(true)
