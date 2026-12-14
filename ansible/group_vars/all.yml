@@ -33,9 +33,10 @@ ollama_keep_alive: "24h"      # ADR-022: Modell bleibt geladen (Zoo-Indexing-Fix
 # (diag-oc-state Run 49199062334, Review PR #224).
 # 2026-12-14 PROD: 2048m zu knapp (oc1 2x memcg-OOM beim Deploy-Start, Gateway 1,58 GiB anon
 # + CLI-Exec 0,29 GiB im selben Cgroup, Bedarf >= 2,0 GiB; diag Run 49226880630) -> 2560m.
-openclaw_mem_limit: "2560m"
+# Harald 2026-12-14: jede OpenClaw-Instanz auf DEV und PROD gleich 3 GiB.
+openclaw_mem_limit: "3072m"
 openclaw_mem_reservation: "512m"
-openclaw_memswap_limit: "3072m"
+openclaw_memswap_limit: "3584m"
 qdrant_mem_limit: "512m"
 qdrant_mem_reservation: "128m"
 qdrant_memswap_limit: "768m"

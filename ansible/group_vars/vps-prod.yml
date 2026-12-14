@@ -9,13 +9,6 @@ ollama_enabled: false
 openclaw_disabled_containers:
   - oc4
 
-# Speichergrenzen PROD (Harald 2026-12-14): jede OpenClaw-Instanz darf 3 GiB. Auf vps-prod
-# laufen ausser den OCs nur eine HA-Instanz (homeassistant-preprod, eigenes 1-GiB-Limit) und
-# keine Runner. Messung 2026-12-14 (diag Run 49236184242): oc1 1,26 / oc2 1,53 GiB nach
-# Neustart, Qdrant 11 MiB, code-server 10 MiB, HA 0,65 GiB. oc2 behaelt seinen Override.
-openclaw_mem_limit: "3072m"
-openclaw_memswap_limit: "3584m"
-
 # Swap-Polster wie DEV (ADR-028 P4): /swapfile2 4 GiB -> 8 GiB gesamt, swappiness 10
 # (gemessen 60). Wirksam beim naechsten Workflow 03 target=prod (scope all oder swap, Owner).
 vps_swap_extra_gb: 4
