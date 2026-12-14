@@ -99,13 +99,12 @@ Bei Ollama wären das 8 GiB – mehr als der Host-Swap.
 
 | Szenario | Summe (inkl. ~1,0 GiB Host) | Headroom auf 7,7 GiB |
 | --- | --- | --- |
-| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~7,6 GiB | ~0,1 GiB |
-| Ein OC + Ollama + Rest | ~6,6 GiB | ~1,1 GiB |
-| Zwei OCs + Ollama | ~9,6 GiB | **negativ (~ -1,9 GiB)** |
-| Drei OCs + Ollama (alter Zustand) | ~12,1 GiB | **negativ (~ -4,4 GiB)** |
+| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~8,1 GiB | **negativ (~ -0,4 GiB)** |
+| Ein OC + Ollama + Rest | ~7,1 GiB | ~0,6 GiB |
+| Zwei OCs + Ollama | ~10,1 GiB | **negativ (~ -2,4 GiB)** |
+| Drei OCs + Ollama (alter Zustand) | ~13,1 GiB | **negativ (~ -5,4 GiB)** |
 
-Gerechnet 2026-12-14 mit OpenClaw 2560 MiB; mit 3072 MiB je OC (Owner-Vorgabe, unten)
-liegt jede Zeile um 0,5 GiB je Default-OC hoeher. Die Werte sind
+Gerechnet 2026-12-14 mit 3072 MiB je OC (Owner-Vorgabe, unten). Die Werte sind
 Summen der Obergrenzen (Worst Case, alle Container gleichzeitig am Limit), keine
 Reservierungen; der gemessene Verbrauch liegt darunter (PROD oc1 2026-11: 0,9–1,07 GiB;
 2026-12-14 vor Rollout 1,75 GiB, diag Run 49225471729).
@@ -115,8 +114,8 @@ DEV ab 2026-12-14 (Issue #221): zusaetzlich oc1, Qdrant und Code-Server aus, dam
 49199062334, 49199064823); Nachher-Messung im Issue.
 
 Daraus folgt: Auf 7,7 GiB sind **zwei OCs plus Ollama** nicht moeglich. Entweder
-Ollama aus (dann ~0,1 GiB Worst-Case-Headroom, unter der Alarmschwelle < 1 GiB aus P3)
-oder nur ein OC (dann ~1,1 GiB). Der Worst Case setzt voraus, dass alle Container
+Ollama aus (dann im Worst Case **ueberbucht, ~ -0,4 GiB**, ohne HA-Instanz gerechnet)
+oder nur ein OC (dann ~0,6 GiB). Der Worst Case setzt voraus, dass alle Container
 gleichzeitig am Limit sind; Swap (PROD 4 GiB) puffert zusaetzlich.
 
 Drei OCs + Ollama brauchen 16 GiB.
