@@ -124,7 +124,7 @@
 
 # vm.swappiness (ADR-028 P4): Default 60 lagert frueh aus; 10 haelt aktive Seiten
 # laenger im RAM. Persistiert in /etc/sysctl.d, sofort wirksam. Nur wenn pro Target gesetzt
-# (leer = Host-Wert unveraendert, PROD bleibt so bis zur Owner-Entscheidung).
+# (leer = Host-Wert unveraendert; Werte je Target in group_vars).
 - name: vm.swappiness setzen
   ansible.posix.sysctl:
     name: vm.swappiness

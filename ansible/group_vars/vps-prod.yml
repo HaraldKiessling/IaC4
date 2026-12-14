@@ -17,7 +17,7 @@ openclaw_mem_limit: "3072m"
 openclaw_memswap_limit: "3584m"
 
 # Swap-Polster wie DEV (ADR-028 P4): /swapfile2 4 GiB -> 8 GiB gesamt, swappiness 10
-# (gemessen 60). Wirksam nur ueber Workflow 03 scope=swap target=prod (Owner).
+# (gemessen 60). Wirksam beim naechsten Workflow 03 target=prod (scope all oder swap, Owner).
 vps_swap_extra_gb: 4
 vps_swappiness: 10
 

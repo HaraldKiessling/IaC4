@@ -123,9 +123,14 @@ Drei OCs + Ollama brauchen 16 GiB.
 **PROD-Override (Harald 2026-12-14):** auf vps-prod je OpenClaw-Instanz 3072 MiB
 (`memswap` 3584 MiB), weil dort nur eine HA-Instanz (1-GiB-Limit) und keine Runner laufen.
 Gemessen (diag Run 49236184242): oc1 1,26, oc2 1,53, HA 0,65 GiB; Qdrant/code-server je
-~10 MiB, Ollama lief noch (14 MiB, 4-GiB-Limit). Worst Case 3+3+1+~0,2+1 Host = ~8,2 GiB
-auf 7,7 GiB: nur tragbar mit Swap-Polster (PROD 8 GiB vorbereitet) und realem Verbrauch
-weit unter den Limits.
+~10 MiB, Ollama lief noch (14 MiB, 4-GiB-Limit). **Summe der Limits** (Worst Case):
+3+3 (OCs) + 1 (HA) + 1,1 (Qdrant/code-server/Traefik) + 1 Host = ~9,1 GiB auf 7,7 GiB, also
+~-1,4 GiB; solange Ollama laeuft, mehr; evcc/mosquitto ohne Limit kommen dazu. Damit sind die
+Limits auf PROD bewusst ueberbucht: sie schuetzen gegen einen einzelnen Ausreisser, aber nicht,
+wenn mehrere Container gleichzeitig nahe am Limit sind. Dann droht wieder Host-Druck bis
+Swap-Thrash/Host-OOM mit Lockout-Risiko fuer sshd/tailscaled (Vorfall 2026-12-01).
+Gegenmittel: realer Verbrauch liegt weit darunter (zusammen ~3,6 GiB), Swap-Polster 8 GiB,
+Ollama per `services`-Deploy entfernen (Vorbedingung). Fachliche Abwaegung: Harald.
 
 **Lehre PROD-Rollout 2026-12-14:** Das Limit gilt fuer den ganzen Container-Cgroup.
 Waehrend das Gateway frisch startet, laufen im selben Cgroup weitere Prozesse des Deploys:
