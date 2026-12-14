@@ -9,6 +9,11 @@ ollama_enabled: false
 openclaw_disabled_containers:
   - oc4
 
+# Swap-Polster wie DEV (ADR-028 P4): /swapfile2 4 GiB -> 8 GiB gesamt, swappiness 10
+# (gemessen 60). Wirksam beim naechsten Workflow 03 target=prod (scope all oder swap, Owner).
+vps_swap_extra_gb: 4
+vps_swappiness: 10
+
 # Browser-SSRF (Owner 2026-09-26): private/Tailnet-Ziele, die der Agent-Browser selbst
 # navigieren darf. Enge Host-Ausnahme statt dangerouslyAllowPrivateNetwork.
 openclaw_browser_ssrf_hostnames:
