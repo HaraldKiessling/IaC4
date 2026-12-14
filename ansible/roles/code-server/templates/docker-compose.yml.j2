@@ -8,6 +8,10 @@ services:
     image: lscr.io/linuxserver/code-server:{{ code_server_version }}
     container_name: code-server
     restart: unless-stopped
+    # ADR-028: hartes RAM-/Swap-Budget (memswap_limit = RAM + Swap gesamt).
+    mem_limit: {{ code_server_mem_limit | default('512m') }}
+    mem_reservation: {{ code_server_mem_reservation | default('128m') }}
+    memswap_limit: {{ code_server_memswap_limit | default('768m') }}
     environment:
       - PUID=1000
       - PGID=1000

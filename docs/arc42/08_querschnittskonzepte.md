@@ -39,9 +39,10 @@
 
 ## Ressourcenlimits und OOM-Schutz
 
-- **Ist 2026-12:** Nur Ollama hat ein RAM-Limit (4 GiB, ohne Swap-Limit). OpenClaw,
-  Qdrant, code-server und Traefik laufen ohne `mem_limit`; der Host-OOM-Killer
-  entscheidet global (Vorfall 2026-12-01, vps-prod 27+ h offline).
+- **Stand 2026-12-14:** Limits im Repo gesetzt (ADR-028, `group_vars`): OpenClaw 2 GiB
+  (oc2 3 GiB), Qdrant/code-server 512 MiB, Traefik 128 MiB, jeweils mit `memswap_limit`.
+  Wirksam erst nach Deploy (DEV: oc2/Traefik; PROD: nach Owner-Deploy).
+  Vorher entschied der Host-OOM-Killer global (Vorfall 2026-12-01, vps-prod 27+ h offline).
 - **Testphase:** oc3/oc4 und Ollama sind aus; auf DEV zusaetzlich oc1, Qdrant und
   Code-Server (Issue #221, RAM fuer HA-Vorschauen) (`docs/workflows/testphase-services-aus.md`).
 - **Soll (ADR-028):** `mem_limit` + `mem_reservation` + `memswap_limit` je Container,

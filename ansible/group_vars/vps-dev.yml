@@ -76,6 +76,10 @@ openclaw_instances:
       runTimeoutSeconds: 900         # Konstante (identisch OC2/OC3)
   - name: oc2
     enabled: true
+    # ADR-028: 4 Agents + Subagents, beobachtet 2,2-2,8 GiB -> 3 GiB + Swap-Puffer.
+    mem_limit: "3072m"
+    mem_reservation: "1024m"
+    memswap_limit: "3584m"
     port: 18790
     label: "OC2 – DevOps Team (4 Agents) – Team-Replikat 1 (Design 06, PR #83)"
     llm_provider: deepseek

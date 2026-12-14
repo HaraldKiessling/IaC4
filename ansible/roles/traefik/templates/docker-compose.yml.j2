@@ -4,6 +4,10 @@ services:
     image: traefik:{{ traefik_version }}
     container_name: traefik
     restart: unless-stopped
+    # ADR-028: hartes RAM-/Swap-Budget (memswap_limit = RAM + Swap gesamt).
+    mem_limit: {{ traefik_mem_limit | default('128m') }}
+    mem_reservation: {{ traefik_mem_reservation | default('64m') }}
+    memswap_limit: {{ traefik_memswap_limit | default('192m') }}
     security_opt:
       - no-new-privileges:true
     ports:

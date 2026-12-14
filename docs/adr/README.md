@@ -20,7 +20,7 @@
 | ADR-025 | [025](ADR-025-openclaw-deployment.md) | OpenClaw-Deployment | Vorgeschlagen | Nativ/systemd (Docker nur Sandbox) |
 | ADR-026 | [026](ADR-026-tailscale-acl-single-source-iac4.md) | Tailscale-ACL SSoT in IaC4 | Vorgeschlagen | SSoT `acl/tailscale-acl.hujson` + semantischer Applier + manueller Apply |
 | ADR-027 | [027](ADR-027-agenten-zugangsdaten-bitwarden-openclaw.md) | Agenten-Zugangsdaten (Bitwarden + Freigaben) | Vorgeschlagen | Bitwarden-Skill + Telegram-Freigabe-Plugin |
-| ADR-028 | [028](ADR-028-container-ressourcenlimits.md) | Container-Ressourcenlimits und OOM-Schutz | Vorgeschlagen | `mem_limit`/`memswap_limit` je Container + Node-Heap-Caps + Ollama-Tuning |
+| ADR-028 | [028](ADR-028-container-ressourcenlimits.md) | Container-Ressourcenlimits und OOM-Schutz | Angenommen | `mem_limit`/`memswap_limit` je Container + Node-Heap-Caps + Ollama-Tuning |
 
 **Offene Punkte vor Akzeptanz:**
 1. ~~Harald: VPS-Spec bestätigen (ADR-022)~~ → **erledigt 2026-07-31** (6 vCore / 8 GB / 240 GB NVMe)

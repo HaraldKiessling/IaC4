@@ -3,6 +3,10 @@ services:
     image: qdrant/qdrant:{{ qdrant_version }}
     container_name: qdrant
     restart: unless-stopped
+    # ADR-028: hartes RAM-/Swap-Budget (memswap_limit = RAM + Swap gesamt).
+    mem_limit: {{ qdrant_mem_limit | default('512m') }}
+    mem_reservation: {{ qdrant_mem_reservation | default('128m') }}
+    memswap_limit: {{ qdrant_memswap_limit | default('768m') }}
     # Host-Publish NUR auf Loopback (Befund 2026-11-22, Prod): tailscaled haelt
     # 100.77.47.98%tailscale0:6333/6334 (Tailscale Serve -> localhost:6333/6334).
     # Ein Publish auf 0.0.0.0:6333 kollidiert damit ("address already in use") und
