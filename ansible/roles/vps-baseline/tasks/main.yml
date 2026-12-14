@@ -32,9 +32,12 @@
       mkswap /swapfile
       swapon /swapfile
       echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      echo CREATED
     fi
   args:
     executable: /bin/bash
+  register: _swap_legacy
+  changed_when: "'CREATED' in _swap_legacy.stdout"
   tags: [swap]
 
 # Swap-Polster (ADR-028 P4, Issue #221): zusaetzliche Swap-Datei, additiv zur vorhandenen
@@ -72,7 +75,6 @@
       ansible.builtin.command:
         argv: ["fallocate", "-l", "{{ vps_swap_extra_gb }}G", "{{ vps_swap_extra_path }}"]
         creates: "{{ vps_swap_extra_path }}"
-      register: _swap_extra_created
 
     - name: Swap-Zusatzdatei – Rechte 0600
       ansible.builtin.file:
@@ -80,11 +82,22 @@
         owner: root
         group: root
         mode: '0600'
+      when: not ansible_check_mode or _swap_extra_stat.stat.exists
 
-    - name: Swap-Zusatzdatei formatieren (nur frisch angelegt)
+    # Selbstheilend: formatieren, solange keine Swap-Signatur vorhanden ist
+    # (auch nach einem abgebrochenen Lauf zwischen fallocate und mkswap).
+    - name: Swap-Zusatzdatei – Swap-Signatur pruefen
+      ansible.builtin.command:
+        argv: ["blkid", "-o", "value", "-s", "TYPE", "{{ vps_swap_extra_path }}"]
+      register: _swap_extra_type
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Swap-Zusatzdatei formatieren (ohne Swap-Signatur)
       ansible.builtin.command:
         argv: ["mkswap", "{{ vps_swap_extra_path }}"]
-      when: _swap_extra_created is changed
+      when: (_swap_extra_type.stdout | default('') | trim) != 'swap'
       changed_when: true
 
     - name: Aktive Swap-Bereiche lesen
@@ -107,7 +120,8 @@
         state: present
 
 # vm.swappiness (ADR-028 P4): Default 60 lagert frueh aus; 10 haelt aktive Seiten
-# laenger im RAM. Persistiert in /etc/sysctl.d, sofort wirksam.
+# laenger im RAM. Persistiert in /etc/sysctl.d, sofort wirksam. Nur wenn pro Target gesetzt
+# (leer = Host-Wert unveraendert, PROD bleibt so bis zur Owner-Entscheidung).
 - name: vm.swappiness setzen
   ansible.posix.sysctl:
     name: vm.swappiness
@@ -115,6 +129,7 @@
     sysctl_file: /etc/sysctl.d/90-ia4-swap.conf
     state: present
     reload: true
+  when: (vps_swappiness | default('', true) | string | length) > 0
   tags: [swap]
 
 - name: Zeitzone einstellen
