@@ -169,6 +169,10 @@ Ollama brauchen 16 GiB.
    `lastSeen`; Alarm bei < 1 GiB frei.
 4. **P4 (mittel):** Swap 8 GiB, `vm.swappiness=10`, `OOMScoreAdjust=-900` für
    `sshd`/`tailscaled`, Log-Rotation für alle Container.
+   Swap-Teil umgesetzt (Issue #221): Rolle `vps-baseline`, Tag `swap`, Workflow 03
+   `scope=swap`; Zusatzdatei `/swapfile2` (`vps_swap_extra_gb`, DEV 4 GiB = 8 GiB gesamt),
+   `vm.swappiness=10` in `/etc/sysctl.d/90-ia4-swap.conf`. Abbruch, wenn danach weniger
+   als 5 GiB Platte frei waeren. Rueckweg: `swapoff /swapfile2`, fstab-Zeile und Datei entfernen.
 5. **P5 (strategisch):** Entscheidung 2 OCs auf 7,7 GiB oder 16-GiB-Host für 3 OCs.
 
 ## Offene Punkte

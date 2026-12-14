@@ -45,6 +45,8 @@
 - **Testphase:** oc3/oc4 und Ollama sind aus (`docs/workflows/testphase-services-aus.md`).
 - **Soll (ADR-028):** `mem_limit` + `mem_reservation` + `memswap_limit` je Container,
   Node-Heap-Caps (`NODE_OPTIONS=--max-old-space-size`), Ollama `KEEP_ALIVE=5m`.
+- **Swap-Polster (ADR-028 P4):** `vps-baseline` Tag `swap` (Workflow 03 `scope=swap`, ohne
+  dist-upgrade); DEV 8 GiB Swap, `vm.swappiness=10`. Swap ist Zeitpolster, kein RAM-Ersatz.
 - **Budget:** 7,7 GiB Host = max. 2 OpenClaw-Instanzen; 3 OCs + Ollama brauchen 16 GiB.
 - **Lockout-Schutz:** `OOMScoreAdjust=-900` fuer `sshd`/`tailscaled`; Container-Limits
   halten den Kill im Cgroup.

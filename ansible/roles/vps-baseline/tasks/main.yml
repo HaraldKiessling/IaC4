@@ -35,6 +35,87 @@
     fi
   args:
     executable: /bin/bash
+  tags: [swap]
+
+# Swap-Polster (ADR-028 P4, Issue #221): zusaetzliche Swap-Datei, additiv zur vorhandenen
+# /swapfile (kein swapoff, kein Umbau im laufenden Betrieb). Nur wenn vps_swap_extra_gb > 0.
+# Swap ist Zeitpolster, kein RAM-Ersatz; den Schutz liefern die Container-Limits (ADR-028).
+- name: Swap-Zusatzdatei einrichten
+  when: (vps_swap_extra_gb | default(0) | int) > 0
+  tags: [swap]
+  block:
+    - name: Swap-Zusatzdatei – vorhanden?
+      ansible.builtin.stat:
+        path: "{{ vps_swap_extra_path }}"
+      register: _swap_extra_stat
+
+    - name: Swap-Zusatzdatei – freien Plattenplatz auf / messen (GiB)
+      ansible.builtin.command:
+        argv: ["df", "--output=avail", "-BG", "/"]
+      register: _swap_df
+      changed_when: false
+      check_mode: false
+      when: not _swap_extra_stat.stat.exists
+
+    - name: Swap-Zusatzdatei – genug Platz (Groesse + Reserve), sonst Abbruch
+      ansible.builtin.assert:
+        that:
+          - ((_swap_df.stdout_lines | last) | trim | regex_replace('G$', '') | int)
+            >= (vps_swap_extra_gb | int) + (vps_swap_min_free_gb | int)
+        fail_msg: >-
+          Zu wenig Plattenplatz fuer {{ vps_swap_extra_gb }} GiB Swap:
+          frei {{ (_swap_df.stdout_lines | last) | trim }}, benoetigt
+          {{ (vps_swap_extra_gb | int) + (vps_swap_min_free_gb | int) }}G inkl. Reserve.
+      when: not _swap_extra_stat.stat.exists
+
+    - name: Swap-Zusatzdatei anlegen
+      ansible.builtin.command:
+        argv: ["fallocate", "-l", "{{ vps_swap_extra_gb }}G", "{{ vps_swap_extra_path }}"]
+        creates: "{{ vps_swap_extra_path }}"
+      register: _swap_extra_created
+
+    - name: Swap-Zusatzdatei – Rechte 0600
+      ansible.builtin.file:
+        path: "{{ vps_swap_extra_path }}"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Swap-Zusatzdatei formatieren (nur frisch angelegt)
+      ansible.builtin.command:
+        argv: ["mkswap", "{{ vps_swap_extra_path }}"]
+      when: _swap_extra_created is changed
+      changed_when: true
+
+    - name: Aktive Swap-Bereiche lesen
+      ansible.builtin.command:
+        argv: ["cat", "/proc/swaps"]
+      register: _proc_swaps
+      changed_when: false
+      check_mode: false
+
+    - name: Swap-Zusatzdatei aktivieren
+      ansible.builtin.command:
+        argv: ["swapon", "{{ vps_swap_extra_path }}"]
+      when: vps_swap_extra_path not in _proc_swaps.stdout
+      changed_when: true
+
+    - name: Swap-Zusatzdatei in /etc/fstab (Reboot-fest)
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "{{ vps_swap_extra_path }} none swap sw 0 0"
+        state: present
+
+# vm.swappiness (ADR-028 P4): Default 60 lagert frueh aus; 10 haelt aktive Seiten
+# laenger im RAM. Persistiert in /etc/sysctl.d, sofort wirksam.
+- name: vm.swappiness setzen
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ vps_swappiness }}"
+    sysctl_file: /etc/sysctl.d/90-ia4-swap.conf
+    state: present
+    reload: true
+  tags: [swap]
 
 - name: Zeitzone einstellen
   ansible.builtin.shell: |

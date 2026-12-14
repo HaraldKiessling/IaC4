@@ -1,0 +1,9 @@
+---
+# Swap-Polster (ADR-028 P4, Issue #221). Zusatzdatei additiv zur vorhandenen /swapfile.
+# 0 = keine Zusatzdatei (Default, PROD unveraendert); Wert pro Target in group_vars.
+vps_swap_extra_gb: 0
+vps_swap_extra_path: /swapfile2
+# Mindestens so viel Platte muss nach dem Anlegen frei bleiben (GiB), sonst Abbruch.
+vps_swap_min_free_gb: 5
+# ADR-028 P4: frueh-Auslagern daempfen (Kernel-Default 60).
+vps_swappiness: 10

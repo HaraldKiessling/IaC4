@@ -9,6 +9,11 @@ ollama_enabled: false
 openclaw_disabled_containers:
   - oc4
 
+# Swap-Polster (Harald 2026-12-14, Issue #221 / ADR-028 P4): 4 GiB Zusatzdatei
+# /swapfile2 zur vorhandenen 4-GiB-/swapfile = 8 GiB. Rueckweg: swapoff /swapfile2,
+# fstab-Zeile entfernen, Datei loeschen, Wert 0.
+vps_swap_extra_gb: 4
+
 # Memory-Seed aktiv (Design 06 K4-2): DEV-Benchmark-Arme indexieren den Seed
 # (qmd-Backend + local memorySearch); prod bleibt vanilla (Default all.yml = false).
 openclaw_memory_seed: true
