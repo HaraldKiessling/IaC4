@@ -83,9 +83,9 @@ den OOM zieht – ohne den Betrieb unnötig einzuschränken?
 
 | Container | `mem_limit` | `mem_reservation` | `memswap_limit` | Begründung |
 | --- | --- | --- | --- | --- |
-| `openclaw-oc1` | 2048 MiB | 512 MiB | 2304 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet, DEV 2026-12-14 1,68 GiB [I] (`diag-oc-state` dev/oc1, Run 49199062334, vor dem Abschalten) → umgesetzt mit 2048 (urspr. 1536) |
+| `openclaw-oc1` | 2560 MiB | 512 MiB | 3072 MiB | Vanilla, 1 Agent; 1,2–1,5 GiB beobachtet, DEV 2026-12-14 1,68 GiB [I] (`diag-oc-state` dev/oc1, Run 49199062334, vor dem Abschalten) → erst 2048, nach PROD-OOM beim Deploy-Start 2026-12-14 2560 (urspr. 1536) |
 | `openclaw-oc2` | 3072 MiB | 1024 MiB | 3584 MiB | 4 Agents; 2,3–2,8 GiB beobachtet → 3 GiB + Puffer |
-| `openclaw-oc3` | 2048 MiB | 512 MiB | 2304 MiB | nur wenn aktiv; auf 7,7 GiB nicht mit oc1+oc2 |
+| `openclaw-oc3` | 2560 MiB | 512 MiB | 3072 MiB | nur wenn aktiv; auf 7,7 GiB nicht mit oc1+oc2 |
 | `ollama` | 2048 MiB | 512 MiB | 2560 MiB | nomic ~0,3–1 GiB; 24h-Keep-Alive war der Treiber |
 | `qdrant` | 512 MiB | 128 MiB | 768 MiB | 3072d-Collection klein, HNSW im RAM |
 | `code-server` | 512 MiB | 128 MiB | 768 MiB | Node; Heap-Cap 384 MiB |
@@ -99,12 +99,12 @@ Bei Ollama wären das 8 GiB – mehr als der Host-Swap.
 
 | Szenario | Summe (inkl. ~1,0 GiB Host) | Headroom auf 7,7 GiB |
 | --- | --- | --- |
-| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~7,1 GiB | ~0,6 GiB |
-| Ein OC + Ollama + Rest | ~6,1 GiB | ~1,6 GiB |
-| Zwei OCs + Ollama | ~9,1 GiB | **negativ (~ -1,4 GiB)** |
-| Drei OCs + Ollama (alter Zustand) | ~11,1 GiB | **negativ (~ -3,4 GiB)** |
+| Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~7,6 GiB | ~0,1 GiB |
+| Ein OC + Ollama + Rest | ~6,6 GiB | ~1,1 GiB |
+| Zwei OCs + Ollama | ~9,6 GiB | **negativ (~ -1,9 GiB)** |
+| Drei OCs + Ollama (alter Zustand) | ~12,1 GiB | **negativ (~ -4,4 GiB)** |
 
-Neu gerechnet 2026-12-14 mit OpenClaw-Default 2048 MiB (PR #224). Die Werte sind
+Neu gerechnet 2026-12-14 mit OpenClaw-Default 2560 MiB (nach PROD-OOM, siehe unten). Die Werte sind
 Summen der Obergrenzen (Worst Case, alle Container gleichzeitig am Limit), keine
 Reservierungen; der gemessene Verbrauch liegt darunter (PROD oc1 0,9–1,07 GiB).
 
@@ -113,8 +113,16 @@ DEV ab 2026-12-14 (Issue #221): zusaetzlich oc1, Qdrant und Code-Server aus, dam
 49199062334, 49199064823); Nachher-Messung im Issue.
 
 Daraus folgt: Auf 7,7 GiB sind **zwei OCs plus Ollama** nicht moeglich. Entweder
-Ollama aus (dann ~0,6 GiB Worst-Case-Headroom, unter der Alarmschwelle < 1 GiB aus P3)
-oder nur ein OC (dann ~1,6 GiB). Drei OCs +
+Ollama aus (dann ~0,1 GiB Worst-Case-Headroom, unter der Alarmschwelle < 1 GiB aus P3)
+oder nur ein OC (dann ~1,1 GiB). Der Worst Case setzt voraus, dass alle Container
+gleichzeitig am Limit sind; Swap (PROD 4 GiB) puffert zusaetzlich.
+
+**Lehre PROD-Rollout 2026-12-14:** Das Limit gilt fuer den ganzen Container-Cgroup.
+Die Health-Gates des Deploys starten per `docker exec` weitere OpenClaw-CLI-Prozesse
+(je ~0,3 GiB) im selben Cgroup, waehrend das Gateway frisch startet (oc1: 1,66 GiB anon).
+Mit 2048 MiB wurde oc1 zweimal per memcg-OOM beendet (diag Run 49226880630), der Host
+blieb stabil. Limits deshalb aus Startspitze **plus** Deploy-Execs ableiten, nicht nur
+aus dem Ruhe-RSS. Drei OCs +
 Ollama brauchen 16 GiB.
 
 ## Versteckte Limitierungen, die OOM auslösen können

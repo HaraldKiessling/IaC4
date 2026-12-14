@@ -16,9 +16,9 @@ services:
     restart: unless-stopped
     # ADR-028: hartes RAM-/Swap-Budget je Instanz (OOM bleibt im Container-Cgroup).
     # memswap_limit = RAM + Swap gesamt; ohne ihn erlaubt Docker 2x mem_limit.
-    mem_limit: {{ oc.mem_limit | default(openclaw_mem_limit | default('2048m')) }}
+    mem_limit: {{ oc.mem_limit | default(openclaw_mem_limit | default('2560m')) }}
     mem_reservation: {{ oc.mem_reservation | default(openclaw_mem_reservation | default('512m')) }}
-    memswap_limit: {{ oc.memswap_limit | default(openclaw_memswap_limit | default('2304m')) }}
+    memswap_limit: {{ oc.memswap_limit | default(openclaw_memswap_limit | default('3072m')) }}
     ports:
       - "127.0.0.1:{{ oc.port }}:{{ oc.port }}"
     environment:
