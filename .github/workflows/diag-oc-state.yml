@@ -185,6 +185,23 @@ jobs:
           echo "### Host-Memory"
           $SSH "free -h; echo; nproc; uptime" || true
 
+          # Issue #221: RAM-Bilanz aller Container (read-only), fuer Kapazitaetsanalyse
+          echo
+          echo "### Alle Container (Status)"
+          $SSH "sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'" || true
+          echo
+          echo "### Alle Container (RAM)"
+          $SSH "sudo docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}'" || true
+          echo
+          echo "### Alle Container (Limits: Memory / MemorySwap / Reservation in Bytes, 0 = keins)"
+          $SSH "sudo docker inspect -f '{{.Name}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.MemoryReservation}}' \$(sudo docker ps -aq)" || true
+          echo
+          echo "### Swap / swappiness / Platte"
+          $SSH "swapon --show; sysctl vm.swappiness; df -h /" || true
+          echo
+          echo "### Top-Prozesse nach RSS (Host)"
+          $SSH "ps -eo rss,comm --sort=-rss | head -15" || true
+
           echo
           echo "### Kernel OOM (90 Min)"
           $SSH "sudo journalctl -k --since '90 min ago' --no-pager 2>/dev/null | grep -iE 'oom|killed process' | tail -30" || true
