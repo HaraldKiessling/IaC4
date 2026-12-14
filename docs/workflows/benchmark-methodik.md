@@ -8,7 +8,7 @@
 
 ### 1.1 Instanzen (vps-dev, Ports fix)
 
-> **Testphase 2026-12:** OC3 ist aus (ADR-028). Benchmark-Laeufe mit OC3 sind bis zur Reaktivierung nicht moeglich; OC1/OC2 bleiben verfuegbar.
+> **Testphase 2026-12:** OC3 ist aus (ADR-028). Benchmark-Laeufe mit OC3 sind bis zur Reaktivierung nicht moeglich; OC1/OC2 bleiben verfuegbar. **DEV ab 2026-12-14:** auch OC1 aus (Issue #221, RAM fuer HA-Vorschauen); auf DEV laeuft nur OC2.
 
 | Arm | Instanz | Agent | Modell (Orchestrator) | Rolle |
 |---|---|---|---|---|
