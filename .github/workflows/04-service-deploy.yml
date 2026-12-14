@@ -426,8 +426,14 @@ jobs:
             # Deaktivierte/gestoppte Instanz (z. B. oc3 in der Testphase) ueberspringen: sonst
             # beendet das fehlschlagende docker exec unter bash -e den Schritt (Run 49238814719).
             RUNNING=$(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o LogLevel=ERROR \
-              "$VPS_USER@$VPS_TS_IP" "sudo docker inspect -f '{{.State.Running}}' openclaw-$i 2>/dev/null" || true)
-            if [ "$RUNNING" != "true" ]; then echo "  openclaw-$i: nicht aktiv, uebersprungen"; continue; fi
+              "$VPS_USER@$VPS_TS_IP" "sudo docker inspect -f '{{.State.Running}}' openclaw-$i 2>/dev/null || echo absent")
+            # ssh-Fehler (Exit 255) bricht weiterhin unter bash -e ab (fail-closed); nur definierte
+            # Zustaende "false"/"absent" werden uebersprungen, alles andere ausser "true" ist rot.
+            case "$RUNNING" in
+              true) ;;
+              false|absent) echo "  openclaw-$i: nicht aktiv, uebersprungen"; continue ;;
+              *) echo "::error::openclaw-$i: Zustand unklar ($RUNNING)"; FAIL=1; continue ;;
+            esac
             # Pruefskript per stdin in den Container (keine verschachtelten Quotes)
             R=$(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o LogLevel=ERROR \
               "$VPS_USER@$VPS_TS_IP" "sudo docker exec -i openclaw-$i sh -s" 2>/dev/null <<'EOS'
