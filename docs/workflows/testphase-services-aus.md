@@ -59,7 +59,8 @@ Qdrant- und Code-Server-Szenarien sowie die oc1-Szenarien (der Workflow prueft f
 
 ## Ausrollen
 
-DEV (autonom):
+DEV (autonom, Stand 2026-12-03; seit Issue #221 ist `instance=oc1` ungueltig,
+aktueller DEV-Ablauf siehe Abschnitt "Erweiterung DEV fuer HA-Vorschauen"):
 
 ```bash
 gh workflow run 04-service-deploy.yml -R HaraldKiessling/IaC4 \

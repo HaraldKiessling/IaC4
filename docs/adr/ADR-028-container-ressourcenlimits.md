@@ -100,10 +100,13 @@ Bei Ollama wären das 8 GiB – mehr als der Host-Swap.
 | Szenario | Summe (inkl. ~1,0 GiB Host) | Headroom auf 7,7 GiB |
 | --- | --- | --- |
 | Testphase: oc1 + oc2 + qdrant + code-server + traefik | ~6,6 GiB | ~1,1 GiB |
-| DEV ab 2026-12-14 (Issue #221): nur oc2 + traefik (+ HA-Stack) | gemessen vorher 2,0 GiB verfuegbar | Ziel: 3 HA-Vorschauen |
 | Ein OC + Ollama + Rest | ~5,6 GiB | ~2,1 GiB |
 | Zwei OCs + Ollama | ~8,6 GiB | **negativ (~ -0,9 GiB)** |
 | Drei OCs + Ollama (alter Zustand) | ~10,1 GiB | **negativ (~ -2,4 GiB)** |
+
+DEV ab 2026-12-14 (Issue #221): zusaetzlich oc1, Qdrant und Code-Server aus, damit
+3 HA-Vorschau-Instanzen Platz haben. Vorher gemessen 2,0 GiB verfuegbar (Runs
+49199062334, 49199064823); Nachher-Messung im Issue.
 
 Daraus folgt: Auf 7,7 GiB sind **zwei OCs plus Ollama** nicht moeglich. Entweder
 Ollama aus (dann ~1,1 GiB Headroom) oder nur ein OC (dann ~2,1 GiB). Drei OCs +
