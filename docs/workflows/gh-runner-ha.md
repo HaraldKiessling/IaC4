@@ -77,6 +77,11 @@ Issue „Eigener Runner (HA) nicht erreichbar“. Ist wieder ein Runner online,
 schliesst er es mit Kommentar. Ausweg fuer eilige Laeufe: im HA-Repo mit
 `wo=github` starten.
 
+Grenzen: Scheitert der Waechter selbst (Token abgelaufen, API-Fehler), gibt es
+nur rote Laeufe in IaC4 und keine Meldung. GitHub schaltet Zeitplaene in
+oeffentlichen Repos nach 60 Tagen ohne Aktivitaet im Repo ab. Der Selbsttest
+im PR fragt nur ab und meldet nichts.
+
 ## Rueckbau
 
 `04 – Service-Deploy` mit `playbook=gh-runner`, `gh_runner_state=absent`:
