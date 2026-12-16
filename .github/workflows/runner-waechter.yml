@@ -12,6 +12,10 @@ name: "Runner-Waechter (HA, eigener Runner)"
 on:
   schedule:
     - cron: "*/15 * * * *"
+  # Selbsttest bei Aenderungen am Waechter (Secrets nur bei PRs aus diesem Repo).
+  pull_request:
+    paths:
+      - ".github/workflows/runner-waechter.yml"
   workflow_dispatch:
     inputs:
       wartezeit_min:
