@@ -1,6 +1,6 @@
 # GitHub-Runner fuer home-assistant-agent auf vps-dev
 
-Stand: 2026-12-13 · Issue #213, #215
+Stand: 2026-12-16 · Issue #213, #215, #227
 
 ## Zweck
 
@@ -65,6 +65,22 @@ sudo, auch wenn das Paket schon da ist).
 
 Aendert ein Deploy `.env`, `.path` oder das Drop-in, startet der Runner-Platz
 neu und bricht einen gerade laufenden HA-Job ab. Deshalb nur ausrollen, wenn kein HA-Job laeuft.
+
+## Ausfall-Meldung
+
+Faellt der eigene Runner aus, warten die Stufen-Laeufe des HA-Repos; es gibt
+kein automatisches Ausweichen auf GitHub-Runner (Owner 2026-12-16). Der
+Workflow `runner-waechter.yml` (alle 15 Minuten, Issue #227) liest den
+Runner-Status des HA-Repos mit `HA_RUNNER_TOKEN` (nur lesend). Ist kein Runner
+mit Label `heim` online, prueft er bis zu 30 Minuten weiter und oeffnet dann das
+Issue „Eigener Runner (HA) nicht erreichbar“. Ist wieder ein Runner online,
+schliesst er es mit Kommentar. Ausweg fuer eilige Laeufe: im HA-Repo mit
+`wo=github` starten.
+
+Grenzen: Scheitert der Waechter selbst (Token abgelaufen, API-Fehler), gibt es
+nur rote Laeufe in IaC4 und keine Meldung. GitHub schaltet Zeitplaene in
+oeffentlichen Repos nach 60 Tagen ohne Aktivitaet im Repo ab. Der Selbsttest
+im PR fragt nur ab und meldet nichts.
 
 ## Rueckbau
 

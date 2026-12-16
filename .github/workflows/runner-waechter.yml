@@ -1,0 +1,99 @@
+---
+# Runner-Waechter (Issue #227)
+#   Owner 2026-12-16: Ist der eigene Runner des HA-Repos (vps-dev, Label
+#   `heim`) nicht erreichbar, warten dessen Laeufe; nach 30 Minuten kommt eine
+#   Meldung. Kein automatisches Ausweichen auf GitHub-Runner.
+#   Meldung = Issue in IaC4 (GitHub benachrichtigt den Owner); ist ein Runner
+#   wieder online, wird es mit Kommentar geschlossen.
+#   Nur lesend gegen das HA-Repo (Runner-Status); IaC4 ist oeffentlich, die
+#   Minuten kosten nichts.
+name: "Runner-Waechter (HA, eigener Runner)"
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  # Selbsttest bei Aenderungen am Waechter (Secrets nur bei PRs aus diesem Repo).
+  pull_request:
+    paths:
+      - ".github/workflows/runner-waechter.yml"
+  workflow_dispatch:
+    inputs:
+      wartezeit_min:
+        description: "Minuten offline, bevor gemeldet wird"
+        required: false
+        default: "30"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: runner-waechter
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Runner-Status pruefen (bis zur Wartezeit)
+        id: status
+        env:
+          # HA_RUNNER_TOKEN: fine-grained, nur home-assistant-agent; hier nur GET.
+          GH_TOKEN: ${{ secrets.HA_RUNNER_TOKEN }}
+          WARTEZEIT_MIN: ${{ github.event_name == 'pull_request' && '0' || inputs.wartezeit_min || '30' }}
+        run: |
+          set -euo pipefail
+          [ -n "${GH_TOKEN:-}" ] || { echo "::error::Secret HA_RUNNER_TOKEN fehlt"; exit 1; }
+          case "$WARTEZEIT_MIN" in ''|*[!0-9]*) echo "::error::wartezeit_min keine Zahl"; exit 1 ;; esac
+          [ "$WARTEZEIT_MIN" -le 40 ] || { echo "::error::wartezeit_min hoechstens 40 (Job-Zeitlimit 45)"; exit 1; }
+          online() {
+            gh api "repos/HaraldKiessling/home-assistant-agent/actions/runners?per_page=100" \
+              --jq '[.runners[] | select(any(.labels[]; .name == "heim")) | select(.status == "online")] | length'
+          }
+          ENDE=$(( $(date +%s) + WARTEZEIT_MIN * 60 ))
+          while :; do
+            N=$(online)
+            if [ "$N" -gt 0 ]; then
+              echo "✅ ${N} Runner online"
+              echo "zustand=online" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$ENDE" ]; then
+              echo "❌ Kein Runner mit Label heim online seit mindestens ${WARTEZEIT_MIN} min"
+              echo "zustand=offline" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "⏳ Kein Runner online, pruefe in 2 min erneut"
+            sleep 120
+          done
+
+      - name: Meldung (Issue) oeffnen oder schliessen
+        # Im PR-Selbsttest nur abfragen, keine echte Meldung.
+        if: github.event_name != 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          ZUSTAND: ${{ steps.status.outputs.zustand }}
+          WARTEZEIT_MIN: ${{ inputs.wartezeit_min || '30' }}
+        with:
+          script: |
+            const titel = 'Eigener Runner (HA) nicht erreichbar';
+            const { owner, repo } = context.repo;
+            const offen = (await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: 'runner-waechter', per_page: 100 }))
+              .data.filter(i => !i.pull_request && i.title === titel);
+            const lauf = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const fuss = '\n\n_Automatische Meldung von runner-waechter.yml (Issue #227)._';
+            if (process.env.ZUSTAND === 'offline') {
+              if (offen.length) { core.info(`Meldung offen: #${offen[0].number}`); return; }
+              const i = await github.rest.issues.create({ owner, repo, title: titel, labels: ['runner-waechter'], body:
+                `Kein eigener Runner des HA-Repos (Label \`heim\`, vps-dev) ist seit mindestens ${process.env.WARTEZEIT_MIN} Minuten online. ` +
+                `Laeufe der Stufen dev, qs und preprod warten. Ausweg: Lauf mit \`wo=github\` starten. Pruefung: ${lauf}` + fuss });
+              core.notice(`Meldung geoeffnet: #${i.data.number}`);
+            } else {
+              for (const i of offen) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: i.number,
+                  body: `Runner wieder online (${lauf}).` + fuss });
+                await github.rest.issues.update({ owner, repo, issue_number: i.number, state: 'closed' });
+                core.notice(`Meldung geschlossen: #${i.number}`);
+              }
+            }
